@@ -1,0 +1,382 @@
+---
+import { collectTags, type Post } from '../utils/posts';
+
+interface Props {
+  posts: Post[];
+}
+
+const { posts } = Astro.props;
+
+const pages = [
+  { type: '页面', title: '首页', description: '最新文章与站点概览', href: '/', keywords: 'home posts 文章 博客' },
+  { type: '页面', title: '归档', description: '所有文章，按时间倒序', href: '/archive/', keywords: 'archive time 时间' },
+  { type: '页面', title: '标签', description: '按主题浏览文章', href: '/tags/', keywords: 'tags topics 主题' },
+  { type: '页面', title: '关于', description: '关于作者和这个站', href: '/about/', keywords: 'about author 作者' },
+  { type: '页面', title: '搜索', description: '在标题、摘要、标签和正文里搜索', href: '/search/', keywords: 'search find 搜索' },
+  { type: '页面', title: 'RSS', description: '订阅更新', href: '/rss.xml', keywords: 'feed subscribe 订阅' },
+];
+
+const tags = collectTags(posts)
+  .map(({ tag, count }) => ({
+    type: '标签',
+    title: `#${tag}`,
+    description: `${count} 篇文章`,
+    href: `/tags/${encodeURIComponent(tag)}/`,
+    keywords: tag,
+  }));
+
+const paletteData = JSON.stringify({ pages, tags }).replace(/</g, '\\u003c');
+---
+
+<dialog class="palette" id="command-palette" aria-labelledby="palette-title">
+  <div class="palette-panel">
+    <div class="palette-search">
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m20 20-3.2-3.2"></path>
+      </svg>
+      <input
+        id="palette-input"
+        class="palette-input"
+        type="text"
+        placeholder="搜索文章、标签或页面…"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="palette-results"
+        aria-autocomplete="list"
+        aria-labelledby="palette-title"
+        aria-label="搜索文章、标签或页面"
+      />
+      <kbd class="palette-esc">Esc</kbd>
+    </div>
+
+    <div class="palette-body">
+      <p class="palette-group" id="palette-title">快速跳转</p>
+      <ul class="palette-results" id="palette-results" role="listbox" aria-labelledby="palette-title"></ul>
+      <p class="palette-empty" id="palette-empty" hidden>没有找到匹配的内容。</p>
+    </div>
+
+    <div class="palette-foot">
+      <span class="palette-hints">
+        <kbd>↑</kbd><kbd>↓</kbd> 选择
+        <span class="palette-sep">·</span>
+        <kbd>↵</kbd> 打开
+      </span>
+      <a class="palette-all" id="palette-all" href="/search/">
+        在搜索页打开 <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </div>
+</dialog>
+
+<script type="application/json" id="palette-data" set:html={paletteData}></script>
+
+<script>
+  interface PaletteItem {
+    type: string;
+    title: string;
+    description: string;
+    href: string;
+    keywords?: string;
+    body?: string;
+  }
+
+  const dialog = document.getElementById('command-palette') as HTMLDialogElement | null;
+  const trigger = document.getElementById('palette-trigger');
+  const input = document.getElementById('palette-input') as HTMLInputElement | null;
+  const list = document.getElementById('palette-results');
+  const empty = document.getElementById('palette-empty');
+  const allLink = document.getElementById('palette-all') as HTMLAnchorElement | null;
+  const dataElement = document.getElementById('palette-data');
+
+  const isTyping = (target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement)) return false;
+    return (
+      target.isContentEditable ||
+      ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+    );
+  };
+
+  if (dialog && input && list && dataElement) {
+    let baseItems: PaletteItem[] = [];
+    let items: PaletteItem[] = [];
+    let results: PaletteItem[] = [];
+    let active = 0;
+    let postsLoaded = false;
+    let loading = false;
+
+    try {
+      const data = JSON.parse(dataElement.textContent ?? '{}') as {
+        pages?: PaletteItem[];
+        tags?: PaletteItem[];
+      };
+      baseItems = [...(data.pages ?? []), ...(data.tags ?? [])];
+      items = [...baseItems];
+    } catch {
+      baseItems = [];
+    }
+
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (char) => {
+        const map: Record<string, string> = {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        };
+        return map[char] ?? char;
+      });
+
+    const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const highlight = (text: string, terms: string[]) => {
+      let html = escapeHtml(text);
+      for (const term of terms) {
+        if (!term) continue;
+        html = html.replace(new RegExp(escapeRegExp(term), 'gi'), (match) => `<mark>${match}</mark>`);
+      }
+      return html;
+    };
+
+    const scoreItem = (item: PaletteItem, terms: string[]) => {
+      const title = item.title.toLowerCase();
+      const description = item.description.toLowerCase();
+      const keywords = (item.keywords ?? '').toLowerCase();
+      const body = (item.body ?? '').toLowerCase();
+      const haystack = `${title} ${description} ${keywords} ${body}`;
+
+      if (!terms.every((term) => haystack.includes(term))) return -1;
+
+      let score = 0;
+      for (const term of terms) {
+        if (title === term) score += 48;
+        else if (title.startsWith(term)) score += 32;
+        else if (title.includes(term)) score += 20;
+        if (keywords.includes(term)) score += 10;
+        if (description.includes(term)) score += 5;
+        if (body.includes(term)) score += 1;
+      }
+      if (item.type === '页面') score += 2;
+      return score;
+    };
+
+    const setActive = (index: number) => {
+      if (results.length === 0) {
+        active = -1;
+        input.removeAttribute('aria-activedescendant');
+        return;
+      }
+      active = Math.max(0, Math.min(results.length - 1, index));
+      const itemsElements = list.querySelectorAll<HTMLElement>('.palette-item');
+      itemsElements.forEach((element, elementIndex) => {
+        const isActive = elementIndex === active;
+        element.classList.toggle('is-active', isActive);
+        element.setAttribute('aria-selected', String(isActive));
+        if (isActive) {
+          element.scrollIntoView({ block: 'nearest' });
+          input.setAttribute('aria-activedescendant', element.id);
+        }
+      });
+    };
+
+    const render = (query: string) => {
+      const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+
+      if (terms.length === 0) {
+        results = [
+          ...items.filter((item) => item.type === '页面').slice(0, 5),
+          ...items.filter((item) => item.type === '文章').slice(0, 3),
+        ];
+      } else {
+        results = items
+          .map((item) => ({ item, score: scoreItem(item, terms) }))
+          .filter(({ score }) => score >= 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 8)
+          .map(({ item }) => item);
+      }
+
+      list.innerHTML = results
+        .map(
+          (item, index) => `
+            <li
+              class="palette-item${index === active ? ' is-active' : ''}"
+              id="palette-option-${index}"
+              role="option"
+              aria-selected="${index === active}"
+              data-href="${escapeHtml(item.href)}"
+            >
+              <span class="palette-type">${escapeHtml(item.type)}</span>
+              <span class="palette-text">
+                <span class="palette-title">${highlight(item.title, terms)}</span>
+                <span class="palette-desc">${highlight(item.description, terms)}</span>
+              </span>
+              <span class="palette-arrow" aria-hidden="true">↵</span>
+            </li>
+          `,
+        )
+        .join('');
+
+      empty?.toggleAttribute('hidden', results.length > 0);
+
+      if (allLink) {
+        allLink.href = query.trim()
+          ? `/search/?q=${encodeURIComponent(query.trim())}`
+          : '/search/';
+      }
+
+      active = results.length > 0 ? Math.min(active, results.length - 1) : -1;
+      setActive(active);
+    };
+
+    const loadPosts = async () => {
+      if (postsLoaded || loading) return;
+      loading = true;
+      try {
+        const response = await fetch('/search.json');
+        if (!response.ok) throw new Error(String(response.status));
+        const posts = (await response.json()) as Array<{
+          title: string;
+          description: string;
+          href: string;
+          tags: string[];
+          body: string;
+        }>;
+        const postItems: PaletteItem[] = posts.map((post) => ({
+          type: '文章',
+          title: post.title,
+          description: post.description,
+          href: post.href,
+          keywords: post.tags.join(' '),
+          body: post.body,
+        }));
+        items = [...baseItems, ...postItems];
+        postsLoaded = true;
+      } catch {
+        // 搜索索引加载失败时，页面跳转和标签仍然可用。
+      } finally {
+        loading = false;
+        render(input.value);
+      }
+    };
+
+    const open = async () => {
+      if (typeof dialog.showModal !== 'function') return;
+      if (!dialog.open) dialog.showModal();
+      document.documentElement.classList.add('palette-open');
+      trigger?.setAttribute('aria-expanded', 'true');
+      input.value = '';
+      active = 0;
+      render('');
+      input.focus();
+      await loadPosts();
+    };
+
+    const close = () => {
+      if (dialog.open) dialog.close();
+    };
+
+    const go = (item: PaletteItem | undefined) => {
+      if (item) {
+        window.location.assign(item.href);
+        return;
+      }
+      if (input.value.trim()) {
+        window.location.assign(`/search/?q=${encodeURIComponent(input.value.trim())}`);
+      }
+    };
+
+    const move = (delta: number) => {
+      if (results.length === 0) return;
+      setActive((active + delta + results.length) % results.length);
+    };
+
+    trigger?.addEventListener('click', (event) => {
+      if (typeof dialog.showModal !== 'function') return;
+      event.preventDefault();
+      void open();
+    });
+
+    input.addEventListener('input', () => {
+      active = 0;
+      render(input.value);
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        move(1);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        move(-1);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        go(results[active]);
+      }
+    });
+
+    list.addEventListener('click', (event) => {
+      const item = (event.target as HTMLElement).closest<HTMLElement>('.palette-item');
+      if (!item) return;
+      const index = Number(item.id.replace('palette-option-', ''));
+      go(results[index]);
+    });
+
+    list.addEventListener('mouseover', (event) => {
+      const item = (event.target as HTMLElement).closest<HTMLElement>('.palette-item');
+      if (!item) return;
+      const index = Number(item.id.replace('palette-option-', ''));
+      if (index !== active) setActive(index);
+    });
+
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) close();
+    });
+
+    dialog.addEventListener('close', () => {
+      document.documentElement.classList.remove('palette-open');
+      trigger?.setAttribute('aria-expanded', 'false');
+      trigger?.focus();
+    });
+
+    addEventListener('keydown', (event) => {
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (dialog.open) close();
+        else void open();
+        return;
+      }
+
+      if (isTyping(event.target)) return;
+
+      if (event.key === '/' && !mod && !event.altKey) {
+        event.preventDefault();
+        void open();
+        return;
+      }
+
+      if (!mod && !event.altKey && event.key.toLowerCase() === 't') {
+        document.getElementById('theme-toggle')?.click();
+      }
+    });
+
+    // 让快捷键提示跟随平台
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    document.querySelectorAll<HTMLElement>('[data-palette-key]').forEach((element) => {
+      element.textContent = isMac ? '⌘K' : 'Ctrl K';
+    });
+  }
+</script>

@@ -1,0 +1,40 @@
+---
+import type { Post } from '../utils/posts';
+import { countWords, formatNumber, readingTime } from '../utils/posts';
+import { formatDate, formatDay, formatYearMonth } from '../utils/date';
+import TagLink from './TagLink.astro';
+
+interface Props {
+  post: Post;
+  headingLevel?: 'h2' | 'h3';
+}
+
+const { post, headingLevel = 'h3' } = Astro.props;
+const { data } = post;
+const href = `/posts/${post.id}/`;
+const Heading = headingLevel;
+const minutes = readingTime(post.body);
+const words = countWords(post.body);
+---
+
+<article class="post-row" data-post-slug={post.id}>
+  <time class="row-date" datetime={formatDate(data.pubDate)}>
+    <span class="row-day">{formatDay(data.pubDate)}</span>
+    <span class="row-ym">{formatYearMonth(data.pubDate)}</span>
+  </time>
+
+  <div class="row-body">
+    <Heading class="row-title">
+      <a class="row-link" href={href}>{data.title}</a>
+    </Heading>
+    {data.description && <p class="row-desc">{data.description}</p>}
+    <div class="row-meta">
+      <span class="row-stat">{minutes} 分钟</span>
+      <span class="row-stat">{formatNumber(words)} 字</span>
+      {data.tags.map((tag) => <TagLink tag={tag} size="sm" />)}
+      <span class="row-read" data-read-badge hidden></span>
+    </div>
+  </div>
+
+  <a class="row-arrow" href={href} aria-label={`阅读《${data.title}》`}>→</a>
+</article>

@@ -1,0 +1,234 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PostArt from '../components/PostArt.astro';
+import PostRow from '../components/PostRow.astro';
+import TagLink from '../components/TagLink.astro';
+import { SITE } from '../site';
+import {
+  collectTags,
+  countWords,
+  formatNumber,
+  getPosts,
+  getSiteStats,
+  readingTime,
+} from '../utils/posts';
+import { formatDate, formatYearMonth } from '../utils/date';
+
+const posts = await getPosts();
+const stats = getSiteStats(posts);
+const latest = posts[0] ?? null;
+const rest = posts.slice(1);
+const tagStats = collectTags(posts);
+const latestHref = latest ? `/posts/${latest.id}/` : '/about/';
+const initial = SITE.author.slice(0, 1);
+const sinceLabel = stats.first ? `始于 ${formatYearMonth(stats.first)}` : '刚刚开始';
+---
+
+<BaseLayout>
+  <div class="stack home">
+    <section class="card hero">
+      <div class="hero-top">
+        <a class="avatar avatar-lg" href="/about/" aria-label={`关于 ${SITE.author}`}>{initial}</a>
+        <p class="eyebrow hero-eyebrow">
+          <span class="status-dot" aria-hidden="true"></span>
+          {SITE.author} 的个人博客 · {sinceLabel}
+        </p>
+        <div class="hero-links">
+          <a href="/archive/">归档</a>
+          <a href="/rss.xml">RSS</a>
+          <a href={`mailto:${SITE.email}`}>邮件</a>
+        </div>
+      </div>
+
+      <h1>{SITE.tagline}</h1>
+      <p class="lede">{SITE.intro}</p>
+
+      <div class="hero-actions">
+        {
+          latest ? (
+            <a class="btn btn-primary" href={latestHref}>
+              读最新一篇
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+          ) : (
+            <a class="btn btn-primary" href="/rss.xml">
+              订阅 RSS
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+          )
+        }
+        <a class="btn" href={latest ? '/archive/' : '/about/'}>
+          {latest ? '浏览归档' : '关于本站'}
+        </a>
+        {latest && <a class="btn btn-ghost" href="/about/">关于我</a>}
+      </div>
+
+      <dl class="hero-stats">
+        <div>
+          <dt>文章</dt>
+          <dd>{stats.posts}<span>篇</span></dd>
+        </div>
+        <div>
+          <dt>字数</dt>
+          <dd>{formatNumber(stats.words)}<span>字</span></dd>
+        </div>
+        <div>
+          <dt>标签</dt>
+          <dd>{stats.tags}<span>个</span></dd>
+        </div>
+        <div>
+          <dt>总阅读</dt>
+          <dd>{stats.minutes}<span>分钟</span></dd>
+        </div>
+      </dl>
+    </section>
+
+    {
+      posts.length === 0 && (
+        <section class="card empty-state empty-home" aria-labelledby="home-empty-title">
+          <p class="section-kicker">START HERE</p>
+          <h2 id="home-empty-title">这里还是一张白纸</h2>
+          <p>
+            文章列表是空的。等第一篇发布之后，最新文章、字数统计和阅读记录会自动出现在这里。
+          </p>
+          <div class="empty-actions">
+            <a class="btn" href="/about/">先认识一下</a>
+            <a class="btn btn-ghost" href="/rss.xml">订阅 RSS</a>
+          </div>
+        </section>
+      )
+    }
+
+    <section class="card continue-card" id="continue-card" hidden aria-labelledby="continue-heading">
+      <div class="continue-head">
+        <div>
+          <p class="section-kicker">CONTINUE</p>
+          <h2 id="continue-heading">继续阅读</h2>
+        </div>
+        <button class="btn btn-small btn-ghost" id="continue-clear" type="button">清除记录</button>
+      </div>
+      <a class="continue-link" id="continue-link" href="/">
+        <span class="continue-main">
+          <span class="continue-post-title" id="continue-post-title"></span>
+          <span class="continue-meta" id="continue-meta"></span>
+        </span>
+        <span class="continue-percent" id="continue-percent"></span>
+        <span class="continue-track" aria-hidden="true">
+          <span class="continue-fill" id="continue-fill"></span>
+        </span>
+      </a>
+    </section>
+
+    {
+      latest && (
+        <section class="card featured-card">
+          <div class="featured-art">
+            <PostArt
+              index={1}
+              tags={latest.data.tags}
+              label="LATEST"
+              year={latest.data.pubDate.getUTCFullYear()}
+              ratio="tall"
+            />
+          </div>
+
+          <div class="featured-body">
+            <p class="eyebrow featured-eyebrow">
+              <span class="badge-new">最新</span>
+              <span>LATEST POST · {formatYearMonth(latest.data.pubDate)}</span>
+            </p>
+            <h2>
+              <a href={latestHref}>{latest.data.title}</a>
+            </h2>
+            <p class="featured-desc">{latest.data.description}</p>
+
+            <div class="featured-meta">
+              <time datetime={formatDate(latest.data.pubDate)}>
+                {formatDate(latest.data.pubDate)}
+              </time>
+              <span>{readingTime(latest.body)} 分钟</span>
+              <span>{formatNumber(countWords(latest.body))} 字</span>
+            </div>
+
+            <div class="tag-row">
+              {latest.data.tags.map((tag) => <TagLink tag={tag} size="sm" />)}
+            </div>
+
+            <a class="read-more" href={latestHref}>
+              阅读全文
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      rest.length > 0 && (
+        <section class="card posts-panel" aria-labelledby="home-posts-title">
+          <header class="section-head">
+            <div class="section-heading">
+              <p class="section-kicker">EARLIER</p>
+              <h2 id="home-posts-title">更早的文章</h2>
+            </div>
+            <span class="section-count">{rest.length} 篇</span>
+            <a class="section-link" href="/archive/">
+              全部归档 <span aria-hidden="true">→</span>
+            </a>
+          </header>
+
+          <div class="post-list">
+            {rest.map((post) => <PostRow post={post} />)}
+          </div>
+        </section>
+      )
+    }
+
+    <section class="card principles" aria-labelledby="home-principles-title">
+      <header class="principles-head">
+        <p class="section-kicker">ABOUT THIS SITE</p>
+        <h2 id="home-principles-title">这个博客是怎么长出来的</h2>
+        <p>
+          不追热点，也不保证频率。先把想说的写清楚，再谈其他。
+        </p>
+      </header>
+
+      <div class="principles-grid">
+        <div class="principle">
+          <span class="principle-num" aria-hidden="true">01</span>
+          <h3>内容优先</h3>
+          <p>文章是 Markdown 文件，代码高亮在构建时完成，页面默认不带 JavaScript。</p>
+        </div>
+        <div class="principle">
+          <span class="principle-num" aria-hidden="true">02</span>
+          <h3>写得慢一点</h3>
+          <p>不追日更。宁可花两周写一篇站得住的，也不留一堆写了一半的草稿。</p>
+        </div>
+        <div class="principle">
+          <span class="principle-num" aria-hidden="true">03</span>
+          <h3>保持安静</h3>
+          <p>没有评论区、广告和推荐算法。想聊就写信，或者用 RSS 订阅。</p>
+        </div>
+      </div>
+
+      <div class="principles-foot">
+        <div class="principles-tags">
+          <span class="principles-tags-label">常写</span>
+          {
+            tagStats.length > 0 ? (
+              tagStats.slice(0, 5).map(({ tag, count }) => (
+                <TagLink tag={tag} count={count} size="sm" />
+              ))
+            ) : (
+              <span class="principles-empty">等第一篇文章</span>
+            )
+          }
+        </div>
+        <a class="read-more" href="/about/">
+          关于本站
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

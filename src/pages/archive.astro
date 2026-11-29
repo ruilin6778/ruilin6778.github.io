@@ -1,0 +1,281 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import TagLink from '../components/TagLink.astro';
+import {
+  collectTags,
+  countWords,
+  formatNumber,
+  getPosts,
+  getSiteStats,
+  groupByYear,
+  readingTime,
+} from '../utils/posts';
+import { formatDate, formatMonth, formatYearMonth } from '../utils/date';
+
+const posts = await getPosts();
+const stats = getSiteStats(posts);
+const years = groupByYear(posts);
+const tags = collectTags(posts).slice(0, 8);
+
+const description = `共 ${stats.posts} 篇文章，按时间倒序排列。`;
+---
+
+<BaseLayout title="归档" description={description}>
+  <div class="stack">
+    <section class="card page-intro">
+      <p class="eyebrow">ARCHIVE · {stats.first ? formatYearMonth(stats.first) : 'NOW'}</p>
+      <h1>归档</h1>
+      <p class="page-lede">
+        所有文章都在这里，按时间倒序。没有分类树，只有一条一直往前的线。
+      </p>
+
+      <dl class="hero-stats compact">
+        <div>
+          <dt>文章</dt>
+          <dd>{stats.posts}<span>篇</span></dd>
+        </div>
+        <div>
+          <dt>字数</dt>
+          <dd>{formatNumber(stats.words)}<span>字</span></dd>
+        </div>
+        <div>
+          <dt>标签</dt>
+          <dd>{stats.tags}<span>个</span></dd>
+        </div>
+        <div>
+          <dt>跨度</dt>
+          <dd>{stats.spanDays}<span>天</span></dd>
+        </div>
+      </dl>
+
+      {
+        years.length > 1 && (
+          <nav class="year-jumps" aria-label="按年份跳转">
+            {years.map((year) => (
+              <a href={`#year-${year.year}`}>{year.year}</a>
+            ))}
+          </nav>
+        )
+      }
+    </section>
+
+    {
+      years.length > 0 && (
+        <section class="card archive-filters" id="archive-filters" aria-label="筛选归档">
+          {years.length > 1 && (
+            <div class="filter-row">
+              <span class="filter-label">年份</span>
+              <button class="filter-chip is-active" type="button" data-filter-year="" aria-pressed="true">
+                全部
+              </button>
+              {years.map((year) => (
+                <button class="filter-chip" type="button" data-filter-year={String(year.year)} aria-pressed="false">
+                  {year.year}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div class="filter-row">
+            <span class="filter-label">标签</span>
+            <button class="filter-chip is-active" type="button" data-filter-tag="" aria-pressed="true">
+              全部
+            </button>
+            {tags.map(({ tag, count }) => (
+              <button class="filter-chip" type="button" data-filter-tag={tag} aria-pressed="false">
+                #{tag}
+                <span class="filter-num">{count}</span>
+              </button>
+            ))}
+            <button class="filter-reset" id="archive-reset" type="button" hidden>清除筛选</button>
+          </div>
+
+          <p class="filter-count" id="archive-count" role="status">显示 {posts.length} 篇文章</p>
+          <p class="filter-empty" id="archive-empty" hidden>
+            没有符合条件的文章。
+            <button class="filter-reset" id="archive-empty-reset" type="button">清除筛选</button>
+          </p>
+        </section>
+      )
+    }
+
+    {
+      years.length === 0 ? (
+        <section class="card empty-state empty-home" aria-labelledby="archive-empty-title">
+          <p class="section-kicker">ARCHIVE</p>
+          <h2 id="archive-empty-title">还没有文章</h2>
+          <p>等第一篇发布之后，这里会按年和月自动排好，字数与阅读时长也会一起统计。</p>
+          <div class="empty-actions">
+            <a class="btn" href="/">回首页</a>
+            <a class="btn btn-ghost" href="/about/">关于本站</a>
+          </div>
+        </section>
+      ) : (
+        years.map((year) => (
+          <section
+            class="card year-card"
+            id={`year-${year.year}`}
+            data-year={String(year.year)}
+            aria-labelledby={`year-${year.year}-title`}
+          >
+            <header class="year-head">
+              <h2 id={`year-${year.year}-title`}>{year.year}</h2>
+              <p data-year-summary>
+                {year.count} 篇 · {formatNumber(year.words)} 字 · {year.minutes} 分钟
+              </p>
+            </header>
+
+            <div class="year-months">
+              {year.months.map((month) => (
+                <div class="month-group" data-month-group>
+                  <p class="month-label">
+                    <span>{formatMonth(new Date(Date.UTC(year.year, month.month - 1, 1)))}</span>
+                    <span class="month-count" data-month-count>{month.posts.length} 篇</span>
+                  </p>
+
+                  <ol class="archive-list">
+                    {month.posts.map((post) => (
+                      <li
+                        class="archive-item"
+                        data-post-slug={post.id}
+                        data-year={String(post.data.pubDate.getUTCFullYear())}
+                        data-tags={JSON.stringify(post.data.tags)}
+                        data-words={String(countWords(post.body))}
+                        data-minutes={String(readingTime(post.body))}
+                      >
+                        <time class="archive-date" datetime={formatDate(post.data.pubDate)}>
+                          {formatDate(post.data.pubDate).slice(5)}
+                        </time>
+                        <div class="archive-body">
+                          <h3>
+                            <a class="archive-link" href={`/posts/${post.id}/`}>{post.data.title}</a>
+                          </h3>
+                          {post.data.description && <p>{post.data.description}</p>}
+                          <div class="archive-meta">
+                            <span>{readingTime(post.body)} 分钟</span>
+                            <span>{formatNumber(countWords(post.body))} 字</span>
+                            {post.data.tags.map((tag) => <TagLink tag={tag} size="sm" />)}
+                            <span class="row-read" data-read-badge hidden></span>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))
+      )
+    }
+  </div>
+
+  <script>
+    const filters = document.getElementById('archive-filters');
+    if (filters) {
+      const items = [...document.querySelectorAll<HTMLElement>('.archive-item')];
+      const yearButtons = [...filters.querySelectorAll<HTMLButtonElement>('[data-filter-year]')];
+      const tagButtons = [...filters.querySelectorAll<HTMLButtonElement>('[data-filter-tag]')];
+      const reset = document.getElementById('archive-reset');
+      const emptyReset = document.getElementById('archive-empty-reset');
+      const count = document.getElementById('archive-count');
+      const empty = document.getElementById('archive-empty');
+      const numberFormat = new Intl.NumberFormat('zh-CN');
+
+      const params = new URLSearchParams(location.search);
+      let activeYear = params.get('year') ?? '';
+      let activeTag = params.get('tag') ?? '';
+
+      if (!yearButtons.some((button) => button.dataset.filterYear === activeYear)) activeYear = '';
+      if (!tagButtons.some((button) => button.dataset.filterTag === activeTag)) activeTag = '';
+
+      const apply = () => {
+        let visible = 0;
+
+        for (const item of items) {
+          const tags = JSON.parse(item.dataset.tags ?? '[]') as string[];
+          const yearOk = !activeYear || item.dataset.year === activeYear;
+          const tagOk = !activeTag || tags.includes(activeTag);
+          const show = yearOk && tagOk;
+          item.hidden = !show;
+          if (show) visible += 1;
+        }
+
+        document.querySelectorAll<HTMLElement>('[data-month-group]').forEach((group) => {
+          const groupItems = [...group.querySelectorAll<HTMLElement>('.archive-item')].filter(
+            (item) => !item.hidden,
+          );
+          group.hidden = groupItems.length === 0;
+          const monthCount = group.querySelector<HTMLElement>('[data-month-count]');
+          if (monthCount) monthCount.textContent = `${groupItems.length} 篇`;
+        });
+
+        document.querySelectorAll<HTMLElement>('.year-card[data-year]').forEach((card) => {
+          const cardItems = [...card.querySelectorAll<HTMLElement>('.archive-item')].filter(
+            (item) => !item.hidden,
+          );
+          card.hidden = cardItems.length === 0;
+          const summary = card.querySelector<HTMLElement>('[data-year-summary]');
+          if (summary) {
+            const words = cardItems.reduce((sum, item) => sum + Number(item.dataset.words ?? 0), 0);
+            const minutes = cardItems.reduce(
+              (sum, item) => sum + Number(item.dataset.minutes ?? 0),
+              0,
+            );
+            summary.textContent = `${cardItems.length} 篇 · ${numberFormat.format(words)} 字 · ${minutes} 分钟`;
+          }
+        });
+
+        yearButtons.forEach((button) => {
+          const active = button.dataset.filterYear === activeYear;
+          button.classList.toggle('is-active', active);
+          button.setAttribute('aria-pressed', String(active));
+        });
+
+        tagButtons.forEach((button) => {
+          const active = button.dataset.filterTag === activeTag;
+          button.classList.toggle('is-active', active);
+          button.setAttribute('aria-pressed', String(active));
+        });
+
+        if (reset) reset.hidden = !activeYear && !activeTag;
+        if (count) {
+          count.textContent =
+            visible === 0 ? '没有符合条件的文章' : `显示 ${visible} 篇文章`;
+        }
+        empty?.toggleAttribute('hidden', visible > 0);
+
+        const url = new URL(location.href);
+        if (activeYear) url.searchParams.set('year', activeYear);
+        else url.searchParams.delete('year');
+        if (activeTag) url.searchParams.set('tag', activeTag);
+        else url.searchParams.delete('tag');
+        history.replaceState(null, '', url);
+      };
+
+      yearButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+          activeYear = button.dataset.filterYear ?? '';
+          apply();
+        });
+      });
+
+      tagButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+          activeTag = button.dataset.filterTag ?? '';
+          apply();
+        });
+      });
+
+      const clear = () => {
+        activeYear = '';
+        activeTag = '';
+        apply();
+      };
+
+      reset?.addEventListener('click', clear);
+      emptyReset?.addEventListener('click', clear);
+      apply();
+    }
+  </script>
+</BaseLayout>

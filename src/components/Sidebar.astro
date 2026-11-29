@@ -1,0 +1,125 @@
+---
+import { collectTags, getPosts, getSiteStats, formatCompactNumber } from '../utils/posts';
+import { formatYearMonth } from '../utils/date';
+import { SITE } from '../site';
+import TagLink from './TagLink.astro';
+
+interface Props {
+  toc?: { depth: number; slug: string; text: string }[];
+}
+
+const { toc = [] } = Astro.props;
+const posts = await getPosts();
+const stats = getSiteStats(posts);
+const tags = collectTags(posts).slice(0, 12);
+const initial = SITE.author.slice(0, 1);
+const path = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const isPost = path.startsWith('/posts/');
+---
+
+<aside class="sidebar" aria-label="侧边栏">
+  <div class="sidebar-sticky">
+    <section class="card profile-card" aria-labelledby="side-profile-title">
+      <div class="profile-head">
+        <a class="avatar" href="/about/" aria-label={`关于 ${SITE.author}`}>{initial}</a>
+        <div class="profile-id">
+          <a class="profile-name" id="side-profile-title" href="/about/">{SITE.author}</a>
+          <p class="profile-role">写代码 · 读书 · 记录</p>
+        </div>
+      </div>
+      <p class="profile-bio">{SITE.bio}</p>
+
+      <dl class="profile-stats">
+        <div>
+          <dt>文章</dt>
+          <dd>{stats.posts}</dd>
+        </div>
+        <div>
+          <dt>字数</dt>
+          <dd>{formatCompactNumber(stats.words)}</dd>
+        </div>
+        <div>
+          <dt>标签</dt>
+          <dd>{stats.tags}</dd>
+        </div>
+      </dl>
+
+      <div class="profile-links">
+        <a href="/about/">关于</a>
+        <a href="/archive/">归档</a>
+        <a href="/search/">搜索</a>
+        <a href={`mailto:${SITE.email}`}>邮件</a>
+        <a href="/rss.xml">RSS</a>
+      </div>
+    </section>
+
+    {
+      !isPost && posts.length > 0 && (
+        <nav class="card side-section" aria-labelledby="side-recent-title">
+          <div class="side-head">
+            <h2 class="side-title" id="side-recent-title">
+              最近更新
+            </h2>
+            <a class="side-more" href="/archive/">
+              全部
+            </a>
+          </div>
+          <ol class="side-recent">
+            {posts.slice(0, 3).map((post) => (
+              <li>
+                <a href={`/posts/${post.id}/`}>
+                  <span class="side-recent-title">{post.data.title}</span>
+                  <time datetime={post.data.pubDate.toISOString()}>
+                    {formatYearMonth(post.data.pubDate)}
+                  </time>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )
+    }
+
+    {
+      toc.length >= 3 && (
+        <nav class="card side-section side-toc" aria-labelledby="side-toc-title">
+          <div class="side-head">
+            <h2 class="side-title" id="side-toc-title">
+              目录
+            </h2>
+            <span class="side-more">{toc.length} 节</span>
+          </div>
+          <ol>
+            {toc.map((h) => (
+              <li class={`depth-${h.depth}`}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )
+    }
+
+    {
+      tags.length > 0 && (
+        <nav class="card side-section" aria-labelledby="side-tags-title">
+          <div class="side-head">
+            <h2 class="side-title" id="side-tags-title">
+              标签
+            </h2>
+            <a class="side-more" href="/tags/">
+              全部
+            </a>
+          </div>
+          <ul class="side-tags">
+            {tags.map(({ tag, count }) => (
+              <li>
+                <TagLink tag={tag} count={count} size="sm" />
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+  </div>
+</aside>

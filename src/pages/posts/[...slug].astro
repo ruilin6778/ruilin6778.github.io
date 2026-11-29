@@ -1,0 +1,446 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PostArt from '../../components/PostArt.astro';
+import TagLink from '../../components/TagLink.astro';
+import { SITE } from '../../site';
+import {
+  countWords,
+  formatNumber,
+  getPosts,
+  readingTime,
+  relatedPosts,
+  type Post,
+} from '../../utils/posts';
+import { formatDate, formatYearMonth } from '../../utils/date';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post, index) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      number: index + 1,
+      newer: posts[index - 1] ?? null,
+      older: posts[index + 1] ?? null,
+      related: relatedPosts(post, posts, 2),
+    },
+  }));
+}
+
+interface Props {
+  post: Post;
+  number: number;
+  newer: Post | null;
+  older: Post | null;
+  related: Post[];
+}
+
+const { post, number, newer, older, related } = Astro.props;
+const { Content, headings } = await render(post);
+const toc = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+const minutes = readingTime(post.body);
+const words = countWords(post.body);
+const { data } = post;
+const canonical = new URL(Astro.url.pathname, SITE.url).href;
+const initial = SITE.author.slice(0, 1);
+
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: data.title,
+  description: data.description,
+  datePublished: data.pubDate.toISOString(),
+  dateModified: (data.updatedDate ?? data.pubDate).toISOString(),
+  inLanguage: SITE.lang,
+  wordCount: words,
+  timeRequired: `PT${minutes}M`,
+  keywords: data.tags.join(', '),
+  author: {
+    '@type': 'Person',
+    name: SITE.author,
+    url: new URL('/about/', SITE.url).href,
+  },
+  publisher: {
+    '@type': 'Person',
+    name: SITE.author,
+  },
+  mainEntityOfPage: {
+    '@type': 'WebPage',
+    '@id': canonical,
+  },
+  image: new URL('/og.png', SITE.url).href,
+};
+
+const articleJsonLdText = JSON.stringify(articleJsonLd).replace(/</g, '\\u003c');
+---
+
+<BaseLayout title={data.title} description={data.description} toc={toc} ogType="article">
+  <Fragment slot="head">
+    <meta property="article:published_time" content={data.pubDate.toISOString()} />
+    {data.updatedDate && <meta property="article:modified_time" content={data.updatedDate.toISOString()} />}
+    <meta property="article:author" content={SITE.author} />
+    {data.tags.map((tag) => <meta property="article:tag" content={tag} />)}
+    <script is:inline type="application/ld+json" set:html={articleJsonLdText}></script>
+  </Fragment>
+
+  <div class="stack post-page">
+    <div class="progress" aria-hidden="true"><span id="reading-progress"></span></div>
+
+    <article
+      class="card post-card"
+      data-post-slug={post.id}
+      data-post-title={data.title}
+      data-post-minutes={minutes}
+    >
+      <header class="post-header">
+        <p class="eyebrow">ARTICLE · {formatYearMonth(data.pubDate)}</p>
+        <h1>{data.title}</h1>
+        {data.description && <p class="desc">{data.description}</p>}
+
+        <div class="tag-row post-header-tags">
+          {data.tags.map((tag) => <TagLink tag={tag} size="sm" />)}
+        </div>
+
+        <dl class="post-meta">
+          <div>
+            <dt>发布</dt>
+            <dd><time datetime={formatDate(data.pubDate)}>{formatDate(data.pubDate)}</time></dd>
+          </div>
+          <div>
+            <dt>更新</dt>
+            <dd>
+              {data.updatedDate
+                ? <time datetime={formatDate(data.updatedDate)}>{formatDate(data.updatedDate)}</time>
+                : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>字数</dt>
+            <dd>{formatNumber(words)}</dd>
+          </div>
+          <div>
+            <dt>阅读</dt>
+            <dd>{minutes} 分钟</dd>
+          </div>
+        </dl>
+      </header>
+
+      <div class="resume" id="resume" hidden>
+        <span class="resume-text">上次读到 <strong id="resume-percent"></strong></span>
+        <button class="btn btn-small" id="resume-jump" type="button">接着读</button>
+        <button class="resume-dismiss" id="resume-dismiss" type="button" aria-label="忽略本次提示">忽略</button>
+      </div>
+
+      <div class="post-banner">
+        {
+          data.cover ? (
+            <img
+              src={data.cover.src}
+              width={data.cover.width}
+              height={data.cover.height}
+              alt={data.title}
+            />
+          ) : (
+            <PostArt
+              index={number}
+              tags={data.tags}
+              label="POST"
+              year={data.pubDate.getUTCFullYear()}
+              ratio="banner"
+            />
+          )
+        }
+      </div>
+
+      <div class="prose">
+        <Content />
+      </div>
+
+      <footer class="post-end">
+        <div class="post-share">
+          <p class="post-license">{SITE.license}</p>
+          <button class="btn btn-small copy-link" type="button" data-copy-url={canonical}>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"></path>
+              <path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"></path>
+            </svg>
+            <span>复制链接</span>
+          </button>
+        </div>
+
+        <div class="tag-row">
+          {data.tags.map((tag) => <TagLink tag={tag} size="sm" />)}
+        </div>
+      </footer>
+
+      <nav class="pager" aria-label="上一篇 / 下一篇">
+        {
+          newer && (
+            <a href={`/posts/${newer.id}/`}>
+              <span class="label">← 更新一篇</span>
+              <span class="title">{newer.data.title}</span>
+            </a>
+          )
+        }
+        {
+          older && (
+            <a class="next" href={`/posts/${older.id}/`}>
+              <span class="label">更早一篇 →</span>
+              <span class="title">{older.data.title}</span>
+            </a>
+          )
+        }
+      </nav>
+      <a class="back-top" href="#main">回到顶部 ↑</a>
+    </article>
+
+    {
+      toc.length > 0 && (
+        <>
+          <button
+            class="toc-fab"
+            id="toc-fab"
+            type="button"
+            aria-label="打开目录"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h10"></path>
+            </svg>
+            <span class="toc-fab-ring" aria-hidden="true"></span>
+          </button>
+
+          <dialog class="toc-drawer" id="toc-drawer" aria-labelledby="toc-drawer-title">
+            <div class="toc-drawer-panel">
+              <header class="toc-drawer-head">
+                <div>
+                  <p class="section-kicker">ON THIS PAGE</p>
+                  <h2 id="toc-drawer-title">目录</h2>
+                </div>
+                <button class="toc-drawer-close" id="toc-close" type="button" aria-label="关闭目录">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="m6 6 12 12M18 6 6 18"></path>
+                  </svg>
+                </button>
+              </header>
+              <ol class="toc-drawer-list">
+                {toc.map((h) => (
+                  <li class={`depth-${h.depth}`}>
+                    <a href={`#${h.slug}`}>{h.text}</a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </dialog>
+        </>
+      )
+    }
+
+    <section class="card author-card" aria-labelledby="author-title">
+      <a class="avatar" href="/about/" aria-label={`关于 ${SITE.author}`}>{initial}</a>
+      <div class="author-body">
+        <p class="side-title" id="author-title">关于作者</p>
+        <p class="author-name">{SITE.author}</p>
+        <p class="author-bio">{SITE.bio}</p>
+      </div>
+      <div class="author-links">
+        <a href="/about/">关于</a>
+        <a href="/archive/">归档</a>
+        <a href="/rss.xml">RSS</a>
+        <a href={`mailto:${SITE.email}`}>邮件</a>
+      </div>
+    </section>
+
+    {
+      related.length > 0 && (
+        <section class="card related-card" aria-labelledby="related-title">
+          <header class="section-head">
+            <div class="section-heading">
+              <p class="section-kicker">KEEP READING</p>
+              <h2 id="related-title">继续读</h2>
+            </div>
+            <a class="section-link" href="/archive/">
+              全部文章 <span aria-hidden="true">→</span>
+            </a>
+          </header>
+
+          <div class="related-grid">
+            {related.map((item, relatedIndex) => (
+              <a class="related-item" href={`/posts/${item.id}/`}>
+                <div class="related-art">
+                  <PostArt
+                    index={relatedIndex + 1}
+                    tags={item.data.tags}
+                    label="RELATED"
+                    year={item.data.pubDate.getUTCFullYear()}
+                    ratio="square"
+                  />
+                </div>
+                <div class="related-body">
+                  <time datetime={formatDate(item.data.pubDate)}>{formatDate(item.data.pubDate)}</time>
+                  <h3>{item.data.title}</h3>
+                  {item.data.description && <p>{item.data.description}</p>}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+  </div>
+
+  <script>
+    // 阅读进度
+    const progress = document.getElementById('reading-progress');
+    if (progress) {
+      const fab = document.getElementById('toc-fab');
+      const updateProgress = () => {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+        progress.style.transform = `scaleX(${ratio})`;
+        if (fab) {
+          const percent = Math.round(ratio * 100);
+          fab.style.setProperty('--p', String(percent));
+          fab.setAttribute('aria-label', `打开目录，已读 ${percent}%`);
+          fab.classList.toggle('is-visible', window.scrollY > 300);
+        }
+      };
+      updateProgress();
+      addEventListener('scroll', updateProgress, { passive: true });
+      addEventListener('resize', updateProgress);
+    }
+
+    // 目录高亮
+    const tocLinks = [
+      ...document.querySelectorAll<HTMLAnchorElement>('.side-toc a, .toc-drawer-list a'),
+    ];
+    if (tocLinks.length > 0) {
+      const headings = tocLinks
+        .map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1))))
+        .filter((heading): heading is HTMLElement => heading !== null);
+
+      const updateToc = () => {
+        let current = headings[0];
+        for (const heading of headings) {
+          if (heading.getBoundingClientRect().top <= 140) current = heading;
+        }
+        for (const link of tocLinks) {
+          const active =
+            current !== undefined && decodeURIComponent(link.hash.slice(1)) === current.id;
+          if (active) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        }
+      };
+
+      updateToc();
+      addEventListener('scroll', updateToc, { passive: true });
+      addEventListener('resize', updateToc);
+    }
+
+    // 移动端目录抽屉
+    const drawer = document.getElementById('toc-drawer') as HTMLDialogElement | null;
+    const fabButton = document.getElementById('toc-fab');
+    if (drawer && fabButton) {
+      const closeDrawer = () => {
+        if (drawer.open) drawer.close();
+      };
+
+      fabButton.addEventListener('click', () => {
+        if (typeof drawer.showModal !== 'function' || drawer.open) return;
+        drawer.showModal();
+        document.documentElement.classList.add('drawer-open');
+        fabButton.setAttribute('aria-expanded', 'true');
+      });
+
+      document.getElementById('toc-close')?.addEventListener('click', closeDrawer);
+
+      drawer.addEventListener('click', (event) => {
+        if (event.target === drawer) closeDrawer();
+      });
+
+      drawer.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', closeDrawer);
+      });
+
+      drawer.addEventListener('close', () => {
+        document.documentElement.classList.remove('drawer-open');
+        fabButton.setAttribute('aria-expanded', 'false');
+      });
+
+      window.matchMedia('(min-width: 64rem)').addEventListener('change', (event) => {
+        if (event.matches) closeDrawer();
+      });
+    }
+
+    // 复制链接
+    const copyButton = document.querySelector<HTMLButtonElement>('[data-copy-url]');
+    if (copyButton) {
+      const label = copyButton.querySelector('span');
+      copyButton.addEventListener('click', async () => {
+        const url = copyButton.dataset.copyUrl ?? location.href;
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          const input = document.createElement('textarea');
+          input.value = url;
+          input.style.position = 'fixed';
+          input.style.opacity = '0';
+          document.body.append(input);
+          input.select();
+          document.execCommand('copy');
+          input.remove();
+        }
+        if (label) {
+          const original = label.textContent ?? '复制链接';
+          label.textContent = '已复制';
+          copyButton.classList.add('is-copied');
+          window.setTimeout(() => {
+            label.textContent = original;
+            copyButton.classList.remove('is-copied');
+          }, 1800);
+        }
+      });
+    }
+
+    // 代码块复制
+    for (const pre of document.querySelectorAll<HTMLPreElement>('.prose pre')) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'code-wrap';
+      pre.before(wrapper);
+      wrapper.append(pre);
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'code-copy';
+      button.textContent = '复制';
+      button.setAttribute('aria-label', '复制代码');
+
+      button.addEventListener('click', async () => {
+        const code = pre.querySelector('code')?.innerText ?? pre.textContent ?? '';
+        try {
+          await navigator.clipboard.writeText(code);
+        } catch {
+          return;
+        }
+        button.textContent = '已复制';
+        window.setTimeout(() => {
+          button.textContent = '复制';
+        }, 1600);
+      });
+
+      wrapper.append(button);
+    }
+  </script>
+</BaseLayout>

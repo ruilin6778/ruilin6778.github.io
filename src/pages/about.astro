@@ -1,0 +1,155 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../site';
+import { countWords, formatNumber, getPosts, getSiteStats } from '../utils/posts';
+import { formatDate, formatYearMonth } from '../utils/date';
+
+const posts = await getPosts();
+const stats = getSiteStats(posts);
+const latest = posts[0] ?? null;
+const initial = SITE.author.slice(0, 1);
+const since = stats.first ? formatYearMonth(stats.first) : null;
+const cadence =
+  stats.posts > 1 ? Math.max(1, Math.round(stats.spanDays / (stats.posts - 1))) : 0;
+---
+
+<BaseLayout title="关于" description={`关于 ${SITE.author} 和这个博客`}>
+  <div class="stack">
+    <section class="card about-hero">
+      <div class="about-head">
+        <a class="avatar avatar-xl" href="/" aria-label={`${SITE.author} 的首页`}>{initial}</a>
+        <div class="about-id">
+          <p class="eyebrow">ABOUT{since ? ` · SINCE ${since}` : ''}</p>
+          <h1>关于</h1>
+          <p class="about-role">{SITE.tagline}</p>
+        </div>
+      </div>
+
+      <p class="about-lede">{SITE.intro}</p>
+
+      <div class="about-actions">
+        <a class="btn btn-primary" href={`mailto:${SITE.email}`}>写封邮件</a>
+        <a class="btn" href="/rss.xml">订阅 RSS</a>
+        <a class="btn btn-ghost" href="/archive/">翻翻归档</a>
+      </div>
+
+      <dl class="hero-stats compact">
+        <div>
+          <dt>文章</dt>
+          <dd>{stats.posts}<span>篇</span></dd>
+        </div>
+        <div>
+          <dt>字数</dt>
+          <dd>{formatNumber(stats.words)}<span>字</span></dd>
+        </div>
+        <div>
+          <dt>标签</dt>
+          <dd>{stats.tags}<span>个</span></dd>
+        </div>
+        <div>
+          <dt>跨度</dt>
+          <dd>{stats.spanDays}<span>天</span></dd>
+        </div>
+      </dl>
+    </section>
+
+    <div class="about-columns">
+      <section class="card prose about-text">
+        <h2>关于我</h2>
+        <p>
+          这里是 {SITE.author} 的博客。主要写三样东西：写代码时踩过的坑、读完一本书之后的零碎想法，
+          以及偶尔冒出来、不写下来就会忘记的念头。
+        </p>
+        <p>
+          白天和代码打交道，晚上翻几页书。写东西的速度不快，但每篇都尽量写完整——
+          宁可慢一点，也不想留一堆写了一半的草稿。
+        </p>
+
+        <h2>写作原则</h2>
+        <ol class="principles-list">
+          <li>
+            <strong>先想清楚要说什么。</strong>
+            一个题目如果一句话讲不清，多半还不值得写。
+          </li>
+          <li>
+            <strong>写完再删一遍。</strong>
+            删掉那些读起来顺、但其实什么都没说的句子。
+          </li>
+          <li>
+            <strong>发布不是终点。</strong>
+            过两天再读，看看它是否还站得住。
+          </li>
+        </ol>
+
+        <h2>这个站怎么搭的</h2>
+        <p>
+          整个站是静态的：文章是 Markdown 文件，代码高亮在构建时完成，
+          浏览器里没有框架、没有数据库，也没有需要维护的评论系统。
+        </p>
+      </section>
+
+      <aside class="about-side">
+        <section class="card facts-card">
+          <h2 class="side-title">这个站</h2>
+          <dl class="facts">
+            <div>
+              <dt>框架</dt>
+              <dd>Astro · 静态输出</dd>
+            </div>
+            <div>
+              <dt>内容</dt>
+              <dd>Markdown / MDX</dd>
+            </div>
+            <div>
+              <dt>高亮</dt>
+              <dd>Shiki · 构建期完成</dd>
+            </div>
+            <div>
+              <dt>脚本</dt>
+              <dd>只有主题、目录和复制按钮</dd>
+            </div>
+            <div>
+              <dt>追踪</dt>
+              <dd>无</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="card now-card">
+          <h2 class="side-title">现在</h2>
+          <ul class="now-list">
+            <li>
+              <span class="now-label">最近在写</span>
+              {latest ? (
+                <a href={`/posts/${latest.id}/`}>{latest.data.title}</a>
+              ) : (
+                <span>还没有发布文章</span>
+              )}
+            </li>
+            <li>
+              <span class="now-label">最近更新</span>
+              <span>{latest ? formatDate(latest.data.pubDate) : '—'}</span>
+            </li>
+            <li>
+              <span class="now-label">写作节奏</span>
+              <span>{cadence > 0 ? `平均每 ${cadence} 天一篇` : '刚刚开始'}</span>
+            </li>
+            <li>
+              <span class="now-label">累计字数</span>
+              <span>{formatNumber(posts.reduce((sum, post) => sum + countWords(post.body), 0))} 字</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card contact-card">
+          <h2 class="side-title">联系</h2>
+          <p>{SITE.footerNote}想聊的话，写信最快。</p>
+          <div class="contact-links">
+            <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+            <a href="/rss.xml">RSS 订阅</a>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</BaseLayout>

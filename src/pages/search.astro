@@ -1,0 +1,303 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import TagLink from '../components/TagLink.astro';
+import { collectTags, getPosts } from '../utils/posts';
+
+const posts = await getPosts();
+const tags = collectTags(posts).slice(0, 6);
+---
+
+<BaseLayout title="搜索" description="搜索文章标题、摘要、标签和正文">
+  <div class="stack">
+    <section class="card search-panel">
+      <p class="eyebrow">SEARCH</p>
+      <h1>搜索</h1>
+      <p class="page-lede">在标题、摘要、标签和正文里找。输入几个关键词，按空格分开。</p>
+
+      <div class="search-field">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-3.2-3.2"></path>
+        </svg>
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          placeholder="搜标题、标签或正文…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="搜索文章"
+          aria-controls="search-results"
+          aria-describedby="search-status"
+        />
+        <button class="search-clear" id="search-clear" type="button" aria-label="清空搜索" hidden>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <p class="search-status" id="search-status" role="status">
+        {posts.length > 0 ? `共 ${posts.length} 篇文章可搜索` : '还没有文章可搜索'}
+      </p>
+
+      {
+        tags.length > 0 && (
+          <div class="search-suggestions">
+            <span class="search-suggestions-label">热门标签</span>
+            {tags.map(({ tag, count }) => <TagLink tag={tag} count={count} size="sm" />)}
+          </div>
+        )
+      }
+    </section>
+
+    <section class="card results-panel" aria-labelledby="results-title">
+      <header class="section-head">
+        <div class="section-heading">
+          <p class="section-kicker">RESULTS</p>
+          <h2 id="results-title">结果</h2>
+        </div>
+        <a class="section-link" href="/archive/">直接看归档 →</a>
+      </header>
+
+      <ol class="search-results" id="search-results"></ol>
+      <div class="search-initial" id="search-initial">
+        {posts.length > 0 ? (
+          <>
+            <p>输入关键词开始搜索。</p>
+            <p>可以搜标题、摘要、标签和正文，多个关键词用空格分开。</p>
+          </>
+        ) : (
+          <p>还没有文章可搜索。等第一篇发布后再来。</p>
+        )}
+      </div>
+
+      <noscript>
+        <p class="search-noscript">
+          搜索需要 JavaScript。你也可以直接浏览 <a href="/archive/">归档</a> 或
+          <a href="/tags/">标签</a>。
+        </p>
+      </noscript>
+    </section>
+  </div>
+
+  <script>
+    interface SearchEntry {
+      slug: string;
+      href: string;
+      title: string;
+      description: string;
+      tags: string[];
+      date: string;
+      updated: string | null;
+      minutes: number;
+      words: number;
+      body: string;
+    }
+
+    interface SearchHit extends SearchEntry {
+      score: number;
+      snippet: string;
+    }
+
+    const input = document.getElementById('search-input') as HTMLInputElement | null;
+    const results = document.getElementById('search-results');
+    const initial = document.getElementById('search-initial');
+    const clearButton = document.getElementById('search-clear') as HTMLButtonElement | null;
+    const status = document.getElementById('search-status');
+
+    const syncClear = () => {
+      if (clearButton && input) clearButton.hidden = input.value.length === 0;
+    };
+
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (char) => {
+        const map: Record<string, string> = {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        };
+        return map[char] ?? char;
+      });
+
+    const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const highlight = (text: string, terms: string[]) => {
+      let html = escapeHtml(text);
+      for (const term of terms) {
+        if (!term) continue;
+        html = html.replace(new RegExp(escapeRegExp(term), 'gi'), (match) => `<mark>${match}</mark>`);
+      }
+      return html;
+    };
+
+    const makeSnippet = (entry: SearchEntry, terms: string[]) => {
+      const haystack = entry.body.toLowerCase();
+      const first = terms
+        .map((term) => haystack.indexOf(term))
+        .filter((index) => index >= 0)
+        .sort((a, b) => a - b)[0];
+
+      if (first === undefined) {
+        return entry.description || entry.body.slice(0, 120);
+      }
+
+      const start = Math.max(0, first - 48);
+      const end = Math.min(entry.body.length, first + 120);
+      return `${start > 0 ? '…' : ''}${entry.body.slice(start, end)}${end < entry.body.length ? '…' : ''}`;
+    };
+
+    let entries: SearchEntry[] = [];
+    let ready = false;
+
+    const setStatus = (text: string) => {
+      if (status) status.textContent = text;
+    };
+
+    const render = (query: string) => {
+      if (!results) return;
+
+      const terms = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+
+      if (terms.length === 0) {
+        results.innerHTML = '';
+        initial?.removeAttribute('hidden');
+        setStatus(
+          entries.length > 0 ? `共 ${entries.length} 篇文章可搜索` : '还没有文章可搜索',
+        );
+        return;
+      }
+
+      initial?.setAttribute('hidden', '');
+
+      const hits: SearchHit[] = [];
+
+      for (const entry of entries) {
+        const title = entry.title.toLowerCase();
+        const description = entry.description.toLowerCase();
+        const tags = entry.tags.join(' ').toLowerCase();
+        const body = entry.body.toLowerCase();
+        const haystack = `${title} ${description} ${tags} ${body}`;
+
+        if (!terms.every((term) => haystack.includes(term))) continue;
+
+        let score = 0;
+        for (const term of terms) {
+          if (title.includes(term)) score += 12;
+          if (tags.includes(term)) score += 6;
+          if (description.includes(term)) score += 4;
+          if (body.includes(term)) score += 1;
+        }
+
+        hits.push({ ...entry, score, snippet: makeSnippet(entry, terms) });
+      }
+
+      hits.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date));
+
+      if (hits.length === 0) {
+        setStatus(`没有找到与「${query.trim()}」相关的文章`);
+        results.innerHTML = `
+          <li class="search-empty">
+            <p>没有找到相关文章。</p>
+            <p>换个关键词，或者去 <a href="/archive/">归档</a> 里翻翻。</p>
+          </li>
+        `;
+        return;
+      }
+
+      setStatus(`找到 ${hits.length} 篇文章`);
+      results.innerHTML = hits
+        .map(
+          (hit) => `
+            <li class="search-hit">
+              <a href="${hit.href}">
+                <div class="search-hit-top">
+                  <time datetime="${hit.date}">${hit.date}</time>
+                  <span>${hit.minutes} 分钟</span>
+                  <span>${hit.words} 字</span>
+                </div>
+                <h2>${highlight(hit.title, terms)}</h2>
+                <p class="search-snippet">${highlight(hit.snippet, terms)}</p>
+                <div class="search-hit-tags">
+                  ${hit.tags.map((tag) => `<span class="search-tag">#${escapeHtml(tag)}</span>`).join('')}
+                </div>
+              </a>
+            </li>
+          `,
+        )
+        .join('');
+    };
+
+    const updateUrl = (query: string) => {
+      const url = new URL(location.href);
+      if (query.trim()) url.searchParams.set('q', query.trim());
+      else url.searchParams.delete('q');
+      history.replaceState(null, '', url);
+    };
+
+    const load = async () => {
+      if (ready) return;
+      try {
+        const response = await fetch('/search.json');
+        if (!response.ok) throw new Error(String(response.status));
+        entries = (await response.json()) as SearchEntry[];
+        ready = true;
+        setStatus(
+          entries.length > 0 ? `共 ${entries.length} 篇文章可搜索` : '还没有文章可搜索',
+        );
+        const initial = new URLSearchParams(location.search).get('q') ?? '';
+        if (input && initial) input.value = initial;
+        syncClear();
+        render(input?.value ?? '');
+      } catch {
+        setStatus('搜索索引加载失败，请稍后再试');
+      }
+    };
+
+    if (input && results) {
+      void load();
+
+      let timer: number | undefined;
+      input.addEventListener('input', () => {
+        syncClear();
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          render(input.value);
+          updateUrl(input.value);
+        }, 80);
+      });
+
+      clearButton?.addEventListener('click', () => {
+        input.value = '';
+        syncClear();
+        render('');
+        updateUrl('');
+        input.focus();
+      });
+
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          input.value = '';
+          syncClear();
+          render('');
+          updateUrl('');
+        }
+      });
+
+      if (window.matchMedia('(pointer: fine)').matches) {
+        input.focus({ preventScroll: true });
+      }
+    }
+  </script>
+</BaseLayout>

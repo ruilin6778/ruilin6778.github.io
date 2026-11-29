@@ -1,0 +1,89 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import TagLink from '../../components/TagLink.astro';
+import { formatNumber, getPosts, getTagStats } from '../../utils/posts';
+import { formatDate } from '../../utils/date';
+import { tagHue } from '../../utils/tags';
+
+const posts = await getPosts();
+const tags = getTagStats(posts);
+const total = tags.reduce((sum, tag) => sum + tag.count, 0);
+---
+
+<BaseLayout title="标签" description="按主题浏览文章">
+  <div class="stack">
+    <section class="card page-intro">
+      <p class="eyebrow">TOPICS · {tags.length} TAGS</p>
+      <h1>标签</h1>
+      <p class="page-lede">
+        没有严格的分类，只有一些会反复出现的话题。一个标签可以出现在很多篇文章里，
+        一篇文章也可以同时属于好几个标签。
+      </p>
+
+      {
+        tags.length > 0 && (
+          <div class="tag-cloud">
+            {tags.map(({ tag, count }) => <TagLink tag={tag} count={count} size="lg" />)}
+          </div>
+        )
+      }
+
+      <p class="page-note">
+        {posts.length > 0
+          ? `${posts.length} 篇文章，共 ${total} 次标签引用。`
+          : '还没有文章，所以还没有标签。'}
+      </p>
+    </section>
+
+    {
+      tags.length === 0 && (
+        <section class="card empty-state empty-home" aria-labelledby="tags-empty-title">
+          <p class="section-kicker">NO TAGS YET</p>
+          <h2 id="tags-empty-title">标签会从第一篇文章里长出来</h2>
+          <p>等有了文章和标签，这里会自动出现标签云、每个标签的说明和最近一篇。</p>
+          <div class="empty-actions">
+            <a class="btn" href="/">回首页</a>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      tags.length > 0 && (
+        <div class="tag-grid">
+          {tags.map((stat) => (
+            <article class="card tag-card" style={`--tag-h:${tagHue(stat.tag)}`}>
+              <header class="tag-card-head">
+                <TagLink tag={stat.tag} size="md" />
+                <span class="tag-card-count">{stat.count} 篇</span>
+              </header>
+
+              <p class="tag-desc">{stat.description}</p>
+
+              <dl class="tag-card-stats">
+                <div>
+                  <dt>字数</dt>
+                  <dd>{formatNumber(stat.words)}</dd>
+                </div>
+                <div>
+                  <dt>阅读</dt>
+                  <dd>{stat.minutes} 分钟</dd>
+                </div>
+              </dl>
+
+              {stat.latest && (
+                <a class="tag-latest" href={`/posts/${stat.latest.id}/`}>
+                  <span class="tag-latest-label">最近</span>
+                  <span class="tag-latest-title">{stat.latest.data.title}</span>
+                  <time datetime={formatDate(stat.latest.data.pubDate)}>
+                    {formatDate(stat.latest.data.pubDate).slice(5)}
+                  </time>
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+      )
+    }
+  </div>
+</BaseLayout>

@@ -1,0 +1,224 @@
+---
+import '../styles/global.css';
+import ThemeToggle from '../components/ThemeToggle.astro';
+import Sidebar from '../components/Sidebar.astro';
+import CommandPalette from '../components/CommandPalette.astro';
+import ReadingMemory from '../components/ReadingMemory.astro';
+import { SITE } from '../site';
+import { getPosts } from '../utils/posts';
+import { formatDate } from '../utils/date';
+
+interface Props {
+  title?: string;
+  description?: string;
+  toc?: { depth: number; slug: string; text: string }[];
+  ogType?: 'website' | 'article';
+  image?: string;
+}
+
+const { title, description = SITE.description, toc, ogType = 'website', image } = Astro.props;
+const pageTitle = title ? `${title} · ${SITE.title}` : `${SITE.title} — ${SITE.tagline}`;
+const canonical = new URL(Astro.url.pathname, SITE.url).href;
+const path = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const ogImage = new URL(image ?? '/og.png', SITE.url).href;
+const year = new Date().getFullYear();
+
+const posts = await getPosts();
+const latest = posts[0] ?? null;
+const nav = [
+  { href: '/', label: '文章', key: 'home' },
+  { href: '/archive/', label: '归档', key: 'archive' },
+  { href: '/tags/', label: '标签', key: 'tags' },
+  { href: '/about/', label: '关于', key: 'about' },
+];
+
+const isActive = (href: string) => {
+  if (href === '/') return path === '/' || path.startsWith('/posts/');
+  const base = href.replace(/\/+$/, '');
+  return path === base || path.startsWith(`${base}/`);
+};
+
+const siteJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: SITE.title,
+  alternateName: SITE.tagline,
+  description: SITE.description,
+  url: SITE.url,
+  inLanguage: SITE.lang,
+  author: {
+    '@type': 'Person',
+    name: SITE.author,
+    url: new URL('/about/', SITE.url).href,
+  },
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: {
+      '@type': 'EntryPoint',
+      urlTemplate: `${SITE.url.replace(/\/$/, '')}/search/?q={search_term_string}`,
+    },
+    'query-input': 'required name=search_term_string',
+  },
+};
+
+const siteJsonLdText = JSON.stringify(siteJsonLd).replace(/</g, '\\u003c');
+---
+
+<!doctype html>
+<html lang={SITE.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      document.documentElement.classList.add('js');
+      try {
+        const stored = localStorage.getItem('theme');
+        const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = stored ?? (dark ? 'dark' : 'light');
+      } catch {
+        document.documentElement.dataset.theme = 'light';
+      }
+    </script>
+
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={SITE.author} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f5eff8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1a1224" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" as="image" href="/bg.webp" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="alternate" type="application/rss+xml" title={SITE.title} href="/rss.xml" />
+    <meta name="generator" content={Astro.generator} />
+
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content={SITE.title} />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content={`${SITE.title} — ${SITE.tagline}`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <script is:inline type="application/ld+json" set:html={siteJsonLdText}></script>
+
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到正文</a>
+
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="brand" href="/" aria-label={`${SITE.title} 首页`}>
+          <span class="brand-mark" aria-hidden="true">{SITE.author.slice(0, 1)}</span>
+          <span class="brand-name">{SITE.title}<span class="brand-dot">.</span></span>
+        </a>
+
+        <nav class="nav" aria-label="主导航">
+          {
+            nav.map((item) => (
+              <a
+                href={item.href}
+                data-nav={item.key}
+                aria-current={isActive(item.href) ? 'page' : undefined}
+              >
+                {item.label}
+              </a>
+            ))
+          }
+          <a
+            class="nav-search"
+            id="palette-trigger"
+            href="/search/"
+            aria-label="快速跳转，也可以直接搜索"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-keyshortcuts="Control+K Meta+K"
+            title="快速跳转 · ⌘K"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.2-3.2"></path>
+            </svg>
+            <kbd class="nav-key" data-palette-key aria-hidden="true">⌘K</kbd>
+          </a>
+          <ThemeToggle />
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="shell">
+      <div class="layout">
+        <Sidebar toc={toc} />
+        <div class="content">
+          <slot />
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer-card">
+          <div class="footer-brand">
+            <a class="brand brand-footer" href="/" aria-label={`${SITE.title} 首页`}>
+              <span class="brand-mark" aria-hidden="true">{SITE.author.slice(0, 1)}</span>
+              <span class="brand-name">{SITE.title}<span class="brand-dot">.</span></span>
+            </a>
+            <p class="footer-tagline">{SITE.tagline}</p>
+            <p class="footer-stats">
+              {posts.length} 篇文章 · {latest ? `最后更新于 ${formatDate(latest.data.pubDate)}` : '刚刚开始'}
+            </p>
+          </div>
+
+          <nav class="footer-nav" aria-label="页脚导航">
+            <div>
+              <p class="footer-title">浏览</p>
+              <a href="/">全部文章</a>
+              <a href="/archive/">归档</a>
+              <a href="/tags/">标签</a>
+              <a href="/search/">搜索</a>
+            </div>
+            <div>
+              <p class="footer-title">关于</p>
+              <a href="/about/">关于本站</a>
+              <a href="/rss.xml">RSS</a>
+              <a href={`mailto:${SITE.email}`}>邮件</a>
+            </div>
+          </nav>
+
+          <div class="footer-meta">
+            <p>© {year} {SITE.author}</p>
+            <p>用 <a href="https://astro.build" rel="noopener">Astro</a> 构建 · 静态输出</p>
+            <p class="footer-note">{SITE.footerNote}</p>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <script
+      type="application/json"
+      id="site-post-slugs"
+      set:html={JSON.stringify(posts.map((post) => post.id)).replace(/</g, '\\u003c')}
+    ></script>
+    <CommandPalette posts={posts} />
+    <ReadingMemory />
+  </body>
+</html>

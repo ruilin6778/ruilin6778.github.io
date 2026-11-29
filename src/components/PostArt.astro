@@ -1,0 +1,46 @@
+---
+interface Props {
+  index?: number;
+  tags?: string[];
+  label?: string;
+  ratio?: 'tall' | 'banner' | 'square';
+  year?: number;
+}
+
+const {
+  index = 1,
+  tags = [],
+  label = 'POST',
+  ratio = 'tall',
+  year = new Date().getUTCFullYear(),
+} = Astro.props;
+
+const num = String(index).padStart(2, '0');
+const seed = tags.join(' ') || num;
+let hash = 0;
+for (const char of seed) {
+  hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 100_000;
+}
+
+// 只落在紫粉区间，保证每篇的封面有变化，又不跳出整套配色
+const hueA = 286 + (hash % 54);
+const hueB = 248 + ((hash >> 3) % 46);
+const glyph = (tags[0] ?? '文').slice(0, 2);
+---
+
+<div
+  class:list={['post-art', `post-art-${ratio}`]}
+  style={`--art-h1:${hueA};--art-h2:${hueB}`}
+  aria-hidden="true"
+>
+  <span class="art-grid"></span>
+  <span class="art-orb art-orb-a"></span>
+  <span class="art-orb art-orb-b"></span>
+  <span class="art-ring"></span>
+  <span class="art-num">{num}</span>
+  <span class="art-glyph">{glyph}</span>
+  <div class="art-foot">
+    <span>{label}</span>
+    <span>{tags.slice(0, 2).join(' / ') || 'NOTE'} · {year}</span>
+  </div>
+</div>

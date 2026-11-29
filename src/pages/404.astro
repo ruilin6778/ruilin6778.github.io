@@ -1,0 +1,42 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PostRow from '../components/PostRow.astro';
+import { getPosts } from '../utils/posts';
+
+const posts = (await getPosts()).slice(0, 3);
+---
+
+<BaseLayout title="页面不存在" description="这个地址没有对应的页面">
+  <div class="stack">
+    <section class="card not-found">
+      <p class="eyebrow">ERROR · 404</p>
+      <p class="not-found-code" aria-hidden="true">404</p>
+      <h1>这页大概是被我删了</h1>
+      <p class="not-found-desc">
+        链接可能写错了，也可能是文章换了地址。下面几条路应该能带你回去。
+      </p>
+      <div class="not-found-links">
+        <a class="btn btn-primary" href="/">回首页</a>
+        <a class="btn" href="/archive/">翻归档</a>
+        <a class="btn btn-ghost" href="/search/">搜索</a>
+      </div>
+    </section>
+
+    {
+      posts.length > 0 && (
+        <section class="card posts-panel" aria-labelledby="not-found-posts-title">
+          <header class="section-head">
+            <div class="section-heading">
+              <p class="section-kicker">MAYBE</p>
+              <h2 id="not-found-posts-title">最近的文章</h2>
+            </div>
+            <a class="section-link" href="/archive/">全部归档 →</a>
+          </header>
+          <div class="post-list">
+            {posts.map((post) => <PostRow post={post} />)}
+          </div>
+        </section>
+      )
+    }
+  </div>
+</BaseLayout>
