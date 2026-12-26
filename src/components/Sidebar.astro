@@ -15,6 +15,38 @@ const tags = collectTags(posts).slice(0, 12);
 const initial = SITE.author.slice(0, 1);
 const path = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const isPost = path.startsWith('/posts/');
+const hasToc = toc.length >= 3;
+// 文章页有目录时侧栏让位给目录；没有目录（或不在文章页）就补上最近更新，免得空着。
+const showRecent = posts.length > 0 && (!isPost || !hasToc);
+const activeTag = path.startsWith('/tags/')
+  ? decodeURIComponent(path.slice('/tags/'.length).split('/')[0] ?? '')
+  : '';
+const actions = [
+  {
+    href: '/archive/',
+    label: '归档',
+    current: path === '/archive',
+    icon: '<path d="M8.5 6H21M8.5 12H21M8.5 18H21" /><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none" /><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none" />',
+  },
+  {
+    href: '/search/',
+    label: '搜索',
+    current: path === '/search',
+    icon: '<circle cx="11" cy="11" r="7" /><path d="m20 20-3.2-3.2" />',
+  },
+  {
+    href: '/rss.xml',
+    label: 'RSS 订阅',
+    current: false,
+    icon: '<path d="M4 11a9 9 0 0 1 9 9" /><path d="M4 4.5a15.5 15.5 0 0 1 15.5 15.5" /><circle cx="5.2" cy="18.8" r="1.3" fill="currentColor" stroke="none" />',
+  },
+  {
+    href: `mailto:${SITE.email}`,
+    label: '邮件',
+    current: false,
+    icon: '<rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.6 7.2 8.4 6 8.4-6" />',
+  },
+];
 ---
 
 <aside class="sidebar" aria-label="侧边栏">
@@ -24,37 +56,84 @@ const isPost = path.startsWith('/posts/');
         <a class="avatar" href="/about/" aria-label={`关于 ${SITE.author}`}>{initial}</a>
         <div class="profile-id">
           <a class="profile-name" id="side-profile-title" href="/about/">{SITE.author}</a>
-          <p class="profile-role">写代码 · 读书 · 记录</p>
+          <p class="profile-role">{SITE.role}</p>
         </div>
       </div>
       <p class="profile-bio">{SITE.bio}</p>
 
-      <dl class="profile-stats">
-        <div>
-          <dt>文章</dt>
-          <dd>{stats.posts}</dd>
-        </div>
-        <div>
-          <dt>字数</dt>
-          <dd>{formatCompactNumber(stats.words)}</dd>
-        </div>
-        <div>
-          <dt>标签</dt>
-          <dd>{stats.tags}</dd>
-        </div>
-      </dl>
+      {
+        stats.posts > 0 ? (
+          <dl class="profile-stats">
+            <div>
+              <dt>文章</dt>
+              <dd>{stats.posts}</dd>
+            </div>
+            <div>
+              <dt>字数</dt>
+              <dd>{formatCompactNumber(stats.words)}</dd>
+            </div>
+            <div>
+              <dt>标签</dt>
+              <dd>{stats.tags}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p class="profile-empty">
+            还没有文章，<a href="/rss.xml">订阅 RSS</a> 能等到第一篇。
+          </p>
+        )
+      }
 
-      <div class="profile-links">
-        <a href="/about/">关于</a>
-        <a href="/archive/">归档</a>
-        <a href="/search/">搜索</a>
-        <a href={`mailto:${SITE.email}`}>邮件</a>
-        <a href="/rss.xml">RSS</a>
-      </div>
+      <nav class="profile-actions" aria-label="快捷入口">
+        {
+          actions.map((action) => (
+            <a
+              class="profile-action"
+              href={action.href}
+              aria-label={action.label}
+              title={action.label}
+              aria-current={action.current ? 'page' : undefined}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                set:html={action.icon}
+              />
+            </a>
+          ))
+        }
+      </nav>
     </section>
 
     {
-      !isPost && posts.length > 0 && (
+      hasToc && (
+        <nav class="card side-section side-toc" aria-labelledby="side-toc-title">
+          <div class="side-head">
+            <h2 class="side-title" id="side-toc-title">
+              目录
+            </h2>
+            <span class="side-more">{toc.length} 节</span>
+          </div>
+          <ol>
+            {toc.map((h) => (
+              <li class={`depth-${h.depth}`}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )
+    }
+
+    {
+      showRecent && (
         <nav class="card side-section" aria-labelledby="side-recent-title">
           <div class="side-head">
             <h2 class="side-title" id="side-recent-title">
@@ -67,32 +146,15 @@ const isPost = path.startsWith('/posts/');
           <ol class="side-recent">
             {posts.slice(0, 3).map((post) => (
               <li>
-                <a href={`/posts/${post.id}/`}>
+                <a
+                  href={`/posts/${post.id}/`}
+                  aria-current={path === `/posts/${post.id}` ? 'page' : undefined}
+                >
                   <span class="side-recent-title">{post.data.title}</span>
                   <time datetime={post.data.pubDate.toISOString()}>
                     {formatYearMonth(post.data.pubDate)}
                   </time>
                 </a>
-              </li>
-            ))}
-          </ol>
-        </nav>
-      )
-    }
-
-    {
-      toc.length >= 3 && (
-        <nav class="card side-section side-toc" aria-labelledby="side-toc-title">
-          <div class="side-head">
-            <h2 class="side-title" id="side-toc-title">
-              目录
-            </h2>
-            <span class="side-more">{toc.length} 节</span>
-          </div>
-          <ol>
-            {toc.map((h) => (
-              <li class={`depth-${h.depth}`}>
-                <a href={`#${h.slug}`}>{h.text}</a>
               </li>
             ))}
           </ol>
@@ -114,7 +176,7 @@ const isPost = path.startsWith('/posts/');
           <ul class="side-tags">
             {tags.map(({ tag, count }) => (
               <li>
-                <TagLink tag={tag} count={count} size="sm" />
+                <TagLink tag={tag} count={count} size="sm" current={tag === activeTag} />
               </li>
             ))}
           </ul>

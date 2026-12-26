@@ -717,12 +717,29 @@ main {
   max-height: calc(100dvh - 6.2rem);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 0.2rem;
-  scrollbar-width: none;
+  padding-right: 0.35rem;
+  /* 内容比屏幕高时才需要滚，给一条不抢眼但看得见的细条 */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 16%, transparent) transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+
+.sidebar-sticky:hover {
+  scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent;
 }
 
 .sidebar-sticky::-webkit-scrollbar {
-  width: 0;
+  width: 6px;
+}
+
+.sidebar-sticky::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
+  border: 0;
+  border-radius: 999px;
+}
+
+.sidebar-sticky:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .profile-card {
@@ -851,24 +868,63 @@ a.profile-name:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.profile-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.75rem;
+.profile-empty {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
   font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--muted);
 }
 
-.profile-links a {
+.profile-empty a {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: border-color 0.15s ease;
+}
+
+.profile-empty a:hover {
+  border-bottom-color: currentColor;
+}
+
+.profile-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.profile-action {
+  display: grid;
+  place-items: center;
+  height: 2.1rem;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
   color: var(--fg-soft);
-  border-bottom: 1px solid transparent;
   transition:
     color 0.15s ease,
-    border-color 0.15s ease;
+    border-color 0.15s ease,
+    background 0.15s ease,
+    transform 0.2s var(--ease);
 }
 
-.profile-links a:hover {
+.profile-action:hover {
   color: var(--accent);
-  border-bottom-color: currentColor;
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  transform: translateY(-1px);
+}
+
+.profile-action[aria-current='page'] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.profile-action svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .side-section {
@@ -932,6 +988,11 @@ a.side-more:hover {
 
 .side-recent a:hover {
   color: var(--accent);
+}
+
+.side-recent a[aria-current='page'] {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .side-recent-title {
@@ -1027,6 +1088,12 @@ a.side-more:hover {
   border-color: color-mix(in srgb, var(--tag-color) 52%, transparent);
   background: color-mix(in srgb, var(--tag-color) 16%, transparent);
   color: var(--tag-color);
+}
+
+.tag.is-current {
+  border-color: color-mix(in srgb, var(--tag-color) 62%, transparent);
+  background: color-mix(in srgb, var(--tag-color) 20%, transparent);
+  font-weight: 600;
 }
 
 .tag-label {

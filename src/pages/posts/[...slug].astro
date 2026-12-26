@@ -331,17 +331,36 @@ const articleJsonLdText = JSON.stringify(articleJsonLd).replace(/</g, '\\u003c')
         .map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1))))
         .filter((heading): heading is HTMLElement => heading !== null);
 
+      // 目录比侧栏还长时，让当前小节始终留在侧栏的可视范围里
+      const sidebar = document.querySelector<HTMLElement>('.sidebar-sticky');
+      const keepActiveLinkVisible = (link: HTMLAnchorElement) => {
+        if (!sidebar || !sidebar.contains(link)) return;
+        if (sidebar.scrollHeight <= sidebar.clientHeight + 1) return;
+        const linkRect = link.getBoundingClientRect();
+        const boxRect = sidebar.getBoundingClientRect();
+        const margin = 12;
+        if (linkRect.top < boxRect.top + margin) {
+          sidebar.scrollTop += linkRect.top - boxRect.top - margin;
+        } else if (linkRect.bottom > boxRect.bottom - margin) {
+          sidebar.scrollTop += linkRect.bottom - boxRect.bottom + margin;
+        }
+      };
+
       const updateToc = () => {
         let current = headings[0];
         for (const heading of headings) {
           if (heading.getBoundingClientRect().top <= 140) current = heading;
         }
+        let sidebarLink: HTMLAnchorElement | null = null;
         for (const link of tocLinks) {
           const active =
             current !== undefined && decodeURIComponent(link.hash.slice(1)) === current.id;
-          if (active) link.setAttribute('aria-current', 'true');
-          else link.removeAttribute('aria-current');
+          if (active) {
+            link.setAttribute('aria-current', 'true');
+            if (sidebar?.contains(link)) sidebarLink = link;
+          } else link.removeAttribute('aria-current');
         }
+        if (sidebarLink) keepActiveLinkVisible(sidebarLink);
       };
 
       updateToc();

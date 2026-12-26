@@ -6,14 +6,17 @@ interface Props {
   count?: number;
   size?: 'sm' | 'md' | 'lg';
   extraClass?: string;
+  /** 当前正在看的标签页，用来高亮 */
+  current?: boolean;
 }
 
-const { tag, count, size = 'md', extraClass } = Astro.props;
+const { tag, count, size = 'md', extraClass, current = false } = Astro.props;
 ---
 
 <a
-  class:list={['tag', `tag-${size}`, extraClass]}
+  class:list={['tag', `tag-${size}`, extraClass, current && 'is-current']}
   href={`/tags/${encodeURIComponent(tag)}/`}
+  aria-current={current ? 'page' : undefined}
   style={`--tag-h:${tagHue(tag)}`}
 >
   <span class="tag-label"><span class="tag-hash" aria-hidden="true">#</span>{tag}</span>
