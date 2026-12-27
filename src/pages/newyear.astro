@@ -235,7 +235,7 @@ const description = '第一视角的夜晚城市，和一场跨年倒计时。';
         <span id="happy">2027</span>
         <span id="celword">新年快乐</span>
       </div>
-      <p class="hint" id="hint">拖动环顾 · WASD 移动</p>
+      <p class="hint" id="hint">拖动环顾 · WASD 移动 · 点击放烟花</p>
     </main>
 
     <script is:inline>
@@ -785,6 +785,9 @@ const description = '第一视角的夜晚城市，和一场跨年倒计时。';
         dragging: false,
         px: 0,
         py: 0,
+        sx: 0,
+        sy: 0,
+        st: 0,
       };
       const player = { x: 0, z: 11.5 };
       const keys = new Set();
@@ -805,6 +808,9 @@ const description = '第一视角的夜晚城市，和一场跨年倒计时。';
         view.dragging = true;
         view.px = e.clientX;
         view.py = e.clientY;
+        view.sx = e.clientX;
+        view.sy = e.clientY;
+        view.st = performance.now();
         try {
           canvas.setPointerCapture(e.pointerId);
         } catch (_) {}
@@ -819,9 +825,26 @@ const description = '第一视角的夜晚城市，和一场跨年倒计时。';
         view.pitch -= dy * 0.0022;
         view.pitch = Math.max(-0.6, Math.min(0.9, view.pitch));
       });
-      const endDrag = () => {
+      const endDrag = (e) => {
+        if (!view.dragging) return;
         view.dragging = false;
+        if (e && e.type === 'pointerup' && e.button === 0) {
+          const dx = e.clientX - view.sx;
+          const dy = e.clientY - view.sy;
+          if (Math.hypot(dx, dy) < 8 && performance.now() - view.st < 400) {
+            launchUserFirework();
+          }
+        }
       };
+      function launchUserFirework() {
+        const sin = Math.sin(view.yaw);
+        const cos = Math.cos(view.yaw);
+        const r = 26 + Math.random() * 12;
+        const x = player.x - sin * r;
+        const z = player.z - cos * r;
+        const y = 16 + Math.random() * 16;
+        burst(x, y, z);
+      }
       canvas.addEventListener('pointerup', endDrag);
       canvas.addEventListener('pointercancel', endDrag);
 
