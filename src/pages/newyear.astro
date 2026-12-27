@@ -1,0 +1,921 @@
+---
+const title = '跨年倒计时 · rl';
+const description = '第一视角的夜晚城市，和一场跨年倒计时。';
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#03050b" />
+    <link rel="icon" href="/favicon.svg" />
+    <style is:global>
+      :root {
+        color-scheme: dark;
+        --ink: #eaf2ff;
+        --glow: rgba(128, 196, 255, 0.55);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #03050b;
+        overflow: hidden;
+      }
+      body {
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
+          'Noto Sans SC', sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+      }
+      #c {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+        opacity: 0;
+        transition: opacity 1.6s ease;
+      }
+      #c.live {
+        opacity: 1;
+      }
+      #c:active {
+        cursor: grabbing;
+      }
+      #veil {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        background: radial-gradient(120% 90% at 50% 60%, #0a1428 0%, #03050b 70%);
+        color: #9fb3d4;
+        font-size: 0.86rem;
+        letter-spacing: 0.14em;
+        transition: opacity 1.2s ease, visibility 1.2s;
+      }
+      #veil.gone {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      #veil.stuck {
+        letter-spacing: 0.04em;
+        font-size: 0.95rem;
+        background: rgba(3, 5, 11, 0.35);
+        pointer-events: none;
+      }
+      .back {
+        position: fixed;
+        top: max(18px, env(safe-area-inset-top));
+        left: max(20px, env(safe-area-inset-left));
+        z-index: 4;
+        color: rgba(214, 228, 255, 0.62);
+        text-decoration: none;
+        font-size: 0.82rem;
+        letter-spacing: 0.08em;
+        transition: color 0.3s;
+      }
+      .back:hover {
+        color: #fff;
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0 16px;
+        text-align: center;
+        pointer-events: none;
+      }
+      .kicker {
+        margin: 0 0 clamp(10px, 2vh, 22px);
+        font-size: clamp(0.72rem, 1.6vw, 0.95rem);
+        letter-spacing: 0.42em;
+        text-indent: 0.42em;
+        color: rgba(190, 212, 248, 0.78);
+        text-shadow: 0 0 18px rgba(90, 150, 255, 0.35);
+        animation: rise 1.4s ease both;
+      }
+      #clock {
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        gap: clamp(4px, 1.2vw, 14px);
+        animation: rise 1.6s 0.15s ease both;
+      }
+      .cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: clamp(46px, 11vw, 148px);
+      }
+      .num {
+        display: block;
+        font-size: clamp(2.6rem, 10.5vw, 8.4rem);
+        font-weight: 200;
+        line-height: 0.96;
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums;
+        font-feature-settings: 'tnum' 1;
+        color: #f4f8ff;
+        text-shadow: 0 0 22px var(--glow), 0 0 70px rgba(84, 140, 255, 0.34);
+      }
+      .unit {
+        margin-top: clamp(6px, 1.4vh, 14px);
+        font-size: clamp(0.62rem, 1.5vw, 0.88rem);
+        letter-spacing: 0.3em;
+        text-indent: 0.3em;
+        color: rgba(176, 200, 238, 0.62);
+      }
+      .sep {
+        font-size: clamp(1.8rem, 7vw, 5.4rem);
+        font-weight: 200;
+        line-height: 1;
+        padding-top: clamp(0px, 0.4vw, 8px);
+        color: rgba(150, 190, 245, 0.4);
+        animation: pulse 1s steps(2, jump-none) infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.25;
+        }
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(14px);
+          filter: blur(6px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+      }
+      #celebrate {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(6px, 1.5vh, 16px);
+        animation: rise 1.8s ease both;
+      }
+      #celebrate.show {
+        display: flex;
+      }
+      #happy {
+        font-size: clamp(4rem, 18vw, 13rem);
+        font-weight: 100;
+        line-height: 0.95;
+        letter-spacing: 0.02em;
+        font-variant-numeric: tabular-nums;
+        color: #fff7e6;
+        text-shadow: 0 0 26px rgba(255, 206, 130, 0.7), 0 0 90px rgba(255, 150, 80, 0.45);
+      }
+      #celword {
+        font-size: clamp(0.95rem, 3vw, 1.6rem);
+        letter-spacing: 0.55em;
+        text-indent: 0.55em;
+        color: rgba(255, 232, 200, 0.88);
+        text-shadow: 0 0 20px rgba(255, 180, 100, 0.5);
+      }
+      #celebrate.show + .hint,
+      .hint {
+        transition: opacity 1.2s ease;
+      }
+      .hint {
+        position: absolute;
+        bottom: max(22px, env(safe-area-inset-bottom));
+        left: 0;
+        right: 0;
+        margin: 0;
+        font-size: 0.74rem;
+        letter-spacing: 0.22em;
+        color: rgba(160, 186, 226, 0.5);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sep {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="veil"><span>正在进入城市…</span></div>
+    <a class="back" href="/">← rl</a>
+
+    <main id="hud">
+      <p class="kicker" id="kicker">距离 <span id="year">2027</span> 还有</p>
+      <div id="clock">
+        <div class="cell"><span class="num" id="d">00</span><span class="unit">天</span></div>
+        <span class="sep">:</span>
+        <div class="cell"><span class="num" id="h">00</span><span class="unit">时</span></div>
+        <span class="sep">:</span>
+        <div class="cell"><span class="num" id="m">00</span><span class="unit">分</span></div>
+        <span class="sep">:</span>
+        <div class="cell"><span class="num" id="s">00</span><span class="unit">秒</span></div>
+      </div>
+      <div id="celebrate" aria-hidden="true">
+        <span id="happy">2027</span>
+        <span id="celword">新年快乐</span>
+      </div>
+      <p class="hint" id="hint">拖动环顾 · WASD 移动</p>
+    </main>
+
+    <script is:inline>
+      (function () {
+        var yearEl = document.getElementById('year');
+        var dEl = document.getElementById('d');
+        var hEl = document.getElementById('h');
+        var mEl = document.getElementById('m');
+        var sEl = document.getElementById('s');
+        var clockEl = document.getElementById('clock');
+        var kickerEl = document.getElementById('kicker');
+        var celEl = document.getElementById('celebrate');
+        var happyEl = document.getElementById('happy');
+        var hintEl = document.getElementById('hint');
+
+        // 下一个元旦零点（本地时间）
+        var target = new Date(new Date().getFullYear() + 1, 0, 1, 0, 0, 0, 0);
+        var targetYear = String(target.getFullYear());
+        yearEl.textContent = targetYear;
+        happyEl.textContent = targetYear;
+
+        var done = false;
+        function pad(n) {
+          return n < 10 ? '0' + n : '' + n;
+        }
+        function tick() {
+          var diff = target.getTime() - Date.now();
+          if (diff <= 0) {
+            diff = 0;
+            if (!done) {
+              done = true;
+              clockEl.style.display = 'none';
+              kickerEl.style.display = 'none';
+              if (hintEl) hintEl.style.opacity = '0';
+              celEl.classList.add('show');
+              document.dispatchEvent(new Event('newyear'));
+            }
+          }
+          var s = Math.floor(diff / 1000);
+          dEl.textContent = pad(Math.floor(s / 86400));
+          hEl.textContent = pad(Math.floor((s % 86400) / 3600));
+          mEl.textContent = pad(Math.floor((s % 3600) / 60));
+          sEl.textContent = pad(s % 60);
+        }
+        tick();
+        setInterval(tick, 250);
+
+        setTimeout(function () {
+          if (hintEl && !done) hintEl.style.opacity = '0';
+        }, 9000);
+      })();
+    </script>
+
+    <script type="module" is:inline>
+      const veil = document.getElementById('veil');
+      const canvas = document.getElementById('c');
+
+      function fail(msg) {
+        if (!veil) return;
+        veil.classList.add('stuck');
+        veil.innerHTML = '<span>' + msg + '</span>';
+      }
+
+      let THREE;
+      try {
+        THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
+      } catch (e1) {
+        try {
+          THREE = await import('https://unpkg.com/three@0.170.0/build/three.module.js');
+        } catch (e2) {
+          fail('3D 场景加载失败，倒计时仍然可用');
+          throw e2;
+        }
+      }
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: true,
+          powerPreference: 'high-performance',
+        });
+      } catch (e) {
+        fail('当前环境不支持 WebGL，倒计时仍然可用');
+        throw e;
+      }
+
+      const DPR = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(DPR);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      const scene = new THREE.Scene();
+      const FOG_COLOR = 0x0a1226;
+      scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0072);
+
+      const camera = new THREE.PerspectiveCamera(
+        72,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        900
+      );
+      camera.rotation.order = 'YXZ';
+      camera.position.set(0, 1.7, 11.5);
+
+      /* ---------------- 灯光 ---------------- */
+      scene.add(new THREE.HemisphereLight(0x4a63a8, 0x05070d, 0.6));
+      const moonLight = new THREE.DirectionalLight(0x9fb8ff, 1.1);
+      moonLight.position.set(-110, 150, -240);
+      scene.add(moonLight);
+      const plazaLight = new THREE.PointLight(0x4fb4ff, 150, 100, 1.8);
+      plazaLight.position.set(0, 9, 0);
+      scene.add(plazaLight);
+
+      /* ---------------- 夜空 ---------------- */
+      (function makeSky() {
+        const geo = new THREE.SphereGeometry(520, 32, 48);
+        const pos = geo.attributes.position;
+        const top = new THREE.Color(0x03050d);
+        const horizon = new THREE.Color(FOG_COLOR);
+        const colors = new Float32Array(pos.count * 3);
+        const tmp = new THREE.Color();
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i) / 520;
+          let t = Math.max(0, Math.min(1, (y + 0.06) / 0.6));
+          t = t * t * (3 - 2 * t);
+          tmp.copy(horizon).lerp(top, t);
+          colors[i * 3] = tmp.r;
+          colors[i * 3 + 1] = tmp.g;
+          colors[i * 3 + 2] = tmp.b;
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        const mat = new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          side: THREE.BackSide,
+          fog: false,
+          depthWrite: false,
+        });
+        const sky = new THREE.Mesh(geo, mat);
+        scene.add(sky);
+      })();
+
+      // 星星
+      (function makeStars() {
+        const N = 1400;
+        const pos = new Float32Array(N * 3);
+        const col = new Float32Array(N * 3);
+        for (let i = 0; i < N; i++) {
+          const u = Math.random() * 0.96 + 0.04;
+          const th = Math.random() * Math.PI * 2;
+          const s = Math.sqrt(1 - u * u);
+          const R = 480;
+          pos[i * 3] = s * Math.cos(th) * R;
+          pos[i * 3 + 1] = u * R;
+          pos[i * 3 + 2] = s * Math.sin(th) * R;
+          const b = 0.35 + Math.random() * 0.65;
+          const cool = Math.random();
+          col[i * 3] = b * (0.82 + cool * 0.18);
+          col[i * 3 + 1] = b * 0.9;
+          col[i * 3 + 2] = b;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const mat = new THREE.PointsMaterial({
+          size: 1.7,
+          sizeAttenuation: false,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          fog: false,
+        });
+        const stars = new THREE.Points(geo, mat);
+        scene.add(stars);
+      })();
+
+      // 月亮
+      (function makeMoon() {
+        const moon = new THREE.Mesh(
+          new THREE.CircleGeometry(13, 40),
+          new THREE.MeshBasicMaterial({ color: 0xdbe6ff, fog: false })
+        );
+        moon.position.set(-115, 155, -250);
+        moon.lookAt(0, 1.7, 0);
+        scene.add(moon);
+      })();
+
+      /* ---------------- 贴图工具 ---------------- */
+      function makeGlowTexture() {
+        const size = 128;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const g = c.getContext('2d');
+        const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        grd.addColorStop(0, 'rgba(255,255,255,1)');
+        grd.addColorStop(0.22, 'rgba(255,255,255,0.6)');
+        grd.addColorStop(0.55, 'rgba(255,255,255,0.16)');
+        grd.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grd;
+        g.fillRect(0, 0, size, size);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      }
+      const glowTex = makeGlowTexture();
+
+      const PALETTES = [
+        ['#ffd08a', '#ffb15a', '#fff1cc'],
+        ['#a6d2ff', '#7fb4ff', '#e8f4ff'],
+        ['#ffb27a', '#ffd08a', '#ffe6b0'],
+        ['#ffc46b', '#ffe2a0', '#ff9f6a'],
+      ];
+
+      function makeWindowMaps(seed) {
+        const cols = 8;
+        const rows = 12;
+        const cw = 16;
+        const ch = 26;
+        const W = cols * cw;
+        const H = rows * ch;
+        const cm = document.createElement('canvas');
+        const ce = document.createElement('canvas');
+        cm.width = ce.width = W;
+        cm.height = ce.height = H;
+        const g = cm.getContext('2d');
+        const ge = ce.getContext('2d');
+        g.fillStyle = '#0c1322';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = '#06090f';
+        for (let x = 0; x <= cols; x++) g.fillRect(x * cw - 1, 0, 2, H);
+        for (let y = 0; y <= rows; y++) g.fillRect(0, y * ch - 1, W, 2);
+        ge.fillStyle = '#000';
+        ge.fillRect(0, 0, W, H);
+
+        const pal = PALETTES[seed % PALETTES.length];
+        const litRate = 0.42 + Math.random() * 0.16;
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            if (Math.random() > litRate) continue;
+            const col = pal[(Math.random() * pal.length) | 0];
+            const bright = 0.5 + Math.random() * 0.5;
+            const x0 = x * cw + 4;
+            const y0 = y * ch + 6;
+            const w = cw - 8;
+            const h = ch - 13;
+            g.globalAlpha = bright;
+            g.fillStyle = col;
+            g.fillRect(x0, y0, w, h);
+            ge.globalAlpha = bright;
+            ge.fillStyle = col;
+            ge.fillRect(x0, y0, w, h);
+          }
+        }
+        g.globalAlpha = 1;
+        ge.globalAlpha = 1;
+
+        const map = new THREE.CanvasTexture(cm);
+        const em = new THREE.CanvasTexture(ce);
+        const maxAniso = renderer.capabilities.getMaxAnisotropy();
+        for (const t of [map, em]) {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.anisotropy = maxAniso;
+        }
+        return { map, em };
+      }
+
+      const buildingMats = [];
+      for (let i = 0; i < 7; i++) {
+        const { map, em } = makeWindowMaps(i);
+        buildingMats.push(
+          new THREE.MeshStandardMaterial({
+            map,
+            emissiveMap: em,
+            emissive: 0xffffff,
+            emissiveIntensity: 1.5,
+            roughness: 0.82,
+            metalness: 0.12,
+          })
+        );
+      }
+      const roofMat = new THREE.MeshStandardMaterial({
+        color: 0x0d1422,
+        roughness: 0.9,
+        metalness: 0.1,
+      });
+      const antennaMat = new THREE.MeshStandardMaterial({
+        color: 0x121a2c,
+        roughness: 0.8,
+      });
+      const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b3b, fog: false });
+
+      /* ---------------- 建筑 ---------------- */
+      const TILE_W = 12.8; // 一张窗格贴图覆盖的世界宽度
+      const TILE_H = 33.6; // 一张窗格贴图覆盖的世界高度
+
+      function makeBuilding(w, h, d, mat) {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const p = geo.attributes.position;
+        const n = geo.attributes.normal;
+        const uv = geo.attributes.uv;
+        for (let i = 0; i < p.count; i++) {
+          const ax = Math.abs(n.getX(i));
+          const ay = Math.abs(n.getY(i));
+          let u;
+          let v;
+          if (ay > 0.5) {
+            u = 0.001;
+            v = 0.001;
+          } else if (ax > 0.5) {
+            u = p.getZ(i) / TILE_W;
+            v = p.getY(i) / TILE_H;
+          } else {
+            u = p.getX(i) / TILE_W;
+            v = p.getY(i) / TILE_H;
+          }
+          uv.setXY(i, u, v);
+        }
+        uv.needsUpdate = true;
+        return new THREE.Mesh(geo, mat);
+      }
+
+      const city = new THREE.Group();
+      scene.add(city);
+
+      const PITCH = 26;
+      const GRID = 6;
+      const buildings = [];
+
+      for (let gx = -GRID; gx <= GRID; gx++) {
+        for (let gz = -GRID; gz <= GRID; gz++) {
+          const cx = gx * PITCH + (Math.random() * 8 - 4);
+          const cz = gz * PITCH + (Math.random() * 8 - 4);
+          const dist = Math.hypot(cx, cz);
+          if (dist < 30 || dist > 175) continue;
+          if (Math.random() < 0.07) continue;
+
+          const w = 10 + Math.random() * 8;
+          const d = 10 + Math.random() * 8;
+          const h = 12 + Math.pow(Math.random(), 1.8) * (26 + dist * 0.42);
+          const mat = buildingMats[(Math.random() * buildingMats.length) | 0];
+          const b = makeBuilding(w, h, d, mat);
+          b.position.set(cx, h / 2, cz);
+          b.rotation.y = Math.random() < 0.5 ? 0 : Math.PI / 2;
+          city.add(b);
+          buildings.push({ x: cx, z: cz, w, d, h });
+
+          // 屋顶
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.5, d + 0.4), roofMat);
+          roof.position.set(cx, h + 0.25, cz);
+          city.add(roof);
+
+          // 高楼天线 + 红色航行灯
+          if (h > 46 && Math.random() < 0.55) {
+            const ah = 4 + Math.random() * 7;
+            const ant = new THREE.Mesh(new THREE.BoxGeometry(0.35, ah, 0.35), antennaMat);
+            ant.position.set(cx, h + ah / 2, cz);
+            city.add(ant);
+            const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), beaconMat);
+            beacon.position.set(cx, h + ah + 0.2, cz);
+            city.add(beacon);
+          }
+        }
+      }
+
+      /* ---------------- 地面 ---------------- */
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(1200, 1200),
+        new THREE.MeshStandardMaterial({
+          color: 0x070b15,
+          roughness: 0.55,
+          metalness: 0.45,
+        })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      // 广场地面的冷光
+      const plazaGlow = new THREE.Mesh(
+        new THREE.PlaneGeometry(80, 80),
+        new THREE.MeshBasicMaterial({
+          map: glowTex,
+          color: 0x2f74ff,
+          transparent: true,
+          opacity: 0.5,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      plazaGlow.rotation.x = -Math.PI / 2;
+      plazaGlow.position.y = 0.03;
+      scene.add(plazaGlow);
+
+      // 中央光环
+      function makeRing(r, thickness, opacity) {
+        const m = new THREE.Mesh(
+          new THREE.RingGeometry(r, r + thickness, 128),
+          new THREE.MeshBasicMaterial({
+            color: 0x7fd2ff,
+            transparent: true,
+            opacity,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            fog: false,
+          })
+        );
+        m.rotation.x = -Math.PI / 2;
+        m.position.y = 0.06;
+        scene.add(m);
+        return m;
+      }
+      const ringA = makeRing(3.1, 0.12, 0.95);
+      const ringB = makeRing(5.4, 0.06, 0.5);
+      const ringC = makeRing(8.0, 0.04, 0.3);
+
+      // 广场边的路灯（光点）
+      (function makeLamps() {
+        const N = 22;
+        const pos = new Float32Array(N * 3);
+        for (let i = 0; i < N; i++) {
+          const a = (i / N) * Math.PI * 2;
+          const r = i % 2 === 0 ? 15.5 : 17;
+          pos[i * 3] = Math.cos(a) * r;
+          pos[i * 3 + 1] = 2.8 + (i % 3) * 0.25;
+          pos[i * 3 + 2] = Math.sin(a) * r;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          size: 1.5,
+          map: glowTex,
+          color: 0xffcf96,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+        });
+        scene.add(new THREE.Points(geo, mat));
+      })();
+
+      /* ---------------- 烟花 ---------------- */
+      const FW_MAX = 1200;
+      const fwPos = new Float32Array(FW_MAX * 3);
+      const fwCol = new Float32Array(FW_MAX * 3);
+      const fwBase = new Float32Array(FW_MAX * 3);
+      const fwVel = new Float32Array(FW_MAX * 3);
+      const fwLife = new Float32Array(FW_MAX);
+      const fwMax = new Float32Array(FW_MAX);
+      const fwGeo = new THREE.BufferGeometry();
+      fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+      fwGeo.setAttribute('color', new THREE.BufferAttribute(fwCol, 3));
+      const fwMat = new THREE.PointsMaterial({
+        size: 1.25,
+        map: glowTex,
+        vertexColors: true,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true,
+        fog: false,
+      });
+      const fwPoints = new THREE.Points(fwGeo, fwMat);
+      fwPoints.frustumCulled = false;
+      scene.add(fwPoints);
+      let fwCursor = 0;
+      const FW_COLORS = [
+        [1.0, 0.56, 0.3],
+        [1.0, 0.86, 0.42],
+        [0.52, 0.8, 1.0],
+        [0.85, 0.6, 1.0],
+        [1.0, 0.42, 0.56],
+        [0.55, 1.0, 0.78],
+      ];
+      function burst(x, y, z) {
+        const c1 = FW_COLORS[(Math.random() * FW_COLORS.length) | 0];
+        const c2 = FW_COLORS[(Math.random() * FW_COLORS.length) | 0];
+        const n = 100;
+        const speed = 7 + Math.random() * 5;
+        for (let k = 0; k < n; k++) {
+          const i = fwCursor;
+          fwCursor = (fwCursor + 1) % FW_MAX;
+          const i3 = i * 3;
+          const u = Math.random() * 2 - 1;
+          const th = Math.random() * Math.PI * 2;
+          const s = Math.sqrt(1 - u * u);
+          const sp = speed * (0.35 + Math.random() * 0.65);
+          fwPos[i3] = x;
+          fwPos[i3 + 1] = y;
+          fwPos[i3 + 2] = z;
+          fwVel[i3] = s * Math.cos(th) * sp;
+          fwVel[i3 + 1] = u * sp;
+          fwVel[i3 + 2] = s * Math.sin(th) * sp;
+          const c = Math.random() < 0.5 ? c1 : c2;
+          fwBase[i3] = c[0];
+          fwBase[i3 + 1] = c[1];
+          fwBase[i3 + 2] = c[2];
+          const life = 1.5 + Math.random() * 1.3;
+          fwLife[i] = life;
+          fwMax[i] = life;
+        }
+      }
+      function updateFireworks(dt) {
+        let any = false;
+        for (let i = 0; i < FW_MAX; i++) {
+          if (fwLife[i] <= 0) continue;
+          any = true;
+          const i3 = i * 3;
+          fwLife[i] -= dt;
+          if (fwLife[i] <= 0) {
+            fwCol[i3] = fwCol[i3 + 1] = fwCol[i3 + 2] = 0;
+            continue;
+          }
+          const drag = Math.exp(-1.15 * dt);
+          fwVel[i3] *= drag;
+          fwVel[i3 + 1] = fwVel[i3 + 1] * drag - 4.6 * dt;
+          fwVel[i3 + 2] *= drag;
+          fwPos[i3] += fwVel[i3] * dt;
+          fwPos[i3 + 1] += fwVel[i3 + 1] * dt;
+          fwPos[i3 + 2] += fwVel[i3 + 2] * dt;
+          const f = Math.pow(fwLife[i] / fwMax[i], 1.4);
+          const flicker = 0.75 + Math.random() * 0.25;
+          fwCol[i3] = fwBase[i3] * f * flicker;
+          fwCol[i3 + 1] = fwBase[i3 + 1] * f * flicker;
+          fwCol[i3 + 2] = fwBase[i3 + 2] * f * flicker;
+        }
+        if (any) {
+          fwGeo.attributes.position.needsUpdate = true;
+          fwGeo.attributes.color.needsUpdate = true;
+        }
+      }
+
+      let celebrating = false;
+      let nextBurstAt = 0;
+      document.addEventListener('newyear', () => {
+        celebrating = true;
+      });
+
+      /* ---------------- 第一视角控制 ---------------- */
+      const view = {
+        yaw: 0,
+        pitch: 0.1,
+        dragging: false,
+        px: 0,
+        py: 0,
+      };
+      const player = { x: 0, z: 11.5 };
+      const keys = new Set();
+      const MOVE_KEYS = new Set([
+        'KeyW',
+        'KeyA',
+        'KeyS',
+        'KeyD',
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+      ]);
+      const PLAY_RADIUS = 14;
+      const EYE = 1.7;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        view.dragging = true;
+        view.px = e.clientX;
+        view.py = e.clientY;
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!view.dragging) return;
+        const dx = e.clientX - view.px;
+        const dy = e.clientY - view.py;
+        view.px = e.clientX;
+        view.py = e.clientY;
+        view.yaw -= dx * 0.0026;
+        view.pitch -= dy * 0.0022;
+        view.pitch = Math.max(-0.6, Math.min(0.9, view.pitch));
+      });
+      const endDrag = () => {
+        view.dragging = false;
+      };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      window.addEventListener('keydown', (e) => {
+        if (MOVE_KEYS.has(e.code)) {
+          keys.add(e.code);
+          if (e.code.startsWith('Arrow')) e.preventDefault();
+        }
+      });
+      window.addEventListener('keyup', (e) => keys.delete(e.code));
+      window.addEventListener('blur', () => keys.clear());
+
+      let bobPhase = 0;
+      function updatePlayer(dt, t) {
+        const mf =
+          (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+          (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+        const ms =
+          (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+          (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+        let moved = 0;
+        if (mf !== 0 || ms !== 0) {
+          const sin = Math.sin(view.yaw);
+          const cos = Math.cos(view.yaw);
+          let mx = -sin * mf + cos * ms;
+          let mz = -cos * mf - sin * ms;
+          const len = Math.hypot(mx, mz) || 1;
+          mx /= len;
+          mz /= len;
+          const SPEED = 5.6;
+          player.x += mx * SPEED * dt;
+          player.z += mz * SPEED * dt;
+          const r = Math.hypot(player.x, player.z);
+          if (r > PLAY_RADIUS) {
+            player.x = (player.x / r) * PLAY_RADIUS;
+            player.z = (player.z / r) * PLAY_RADIUS;
+          }
+          moved = 1;
+        }
+        if (moved) bobPhase += dt * 9.5;
+        const bob = moved ? Math.sin(bobPhase) * 0.045 : 0;
+        const breathe = Math.sin(t * 1.15) * 0.012;
+        camera.position.set(player.x, EYE + bob + breathe, player.z);
+        camera.rotation.y = view.yaw;
+        camera.rotation.x = view.pitch;
+      }
+
+      /* ---------------- 视口 ---------------- */
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      /* ---------------- 主循环 ---------------- */
+      const clock = new THREE.Clock();
+      let elapsed = 0;
+      let firstFrame = true;
+
+      function frame() {
+        const dt = Math.min(clock.getDelta(), 0.05);
+        elapsed += dt;
+
+        updatePlayer(dt, elapsed);
+
+        // 呼吸式的光效
+        plazaLight.intensity = 150 + Math.sin(elapsed * 1.3) * 28;
+        ringA.material.opacity = 0.82 + Math.sin(elapsed * 2.1) * 0.14;
+        ringB.material.opacity = 0.42 + Math.sin(elapsed * 1.6 + 1) * 0.1;
+        ringC.material.opacity = 0.24 + Math.sin(elapsed * 1.2 + 2) * 0.07;
+        plazaGlow.material.opacity = 0.46 + Math.sin(elapsed * 1.1) * 0.06;
+
+        if (celebrating && elapsed >= nextBurstAt) {
+          const a = Math.random() * Math.PI * 2;
+          const r = 42 + Math.random() * 48;
+          burst(Math.cos(a) * r, 42 + Math.random() * 34, Math.sin(a) * r);
+          nextBurstAt = elapsed + 0.45 + Math.random() * 0.55;
+        }
+        updateFireworks(dt);
+
+        renderer.render(scene, camera);
+
+        if (firstFrame) {
+          firstFrame = false;
+          canvas.classList.add('live');
+          veil.classList.add('gone');
+          setTimeout(() => {
+            if (veil) veil.style.display = 'none';
+          }, 1400);
+        }
+      }
+
+      renderer.setAnimationLoop(frame);
+    </script>
+  </body>
+</html>
